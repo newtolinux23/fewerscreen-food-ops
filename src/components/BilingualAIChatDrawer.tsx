@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
+  BRAND_CONTACT,
   COPY,
   WEEKLY_MENU,
   type BoxTierSize,
@@ -19,9 +20,10 @@ import {
 
 interface ChatAction {
   label: string;
-  type: "add-plate" | "autofill-tier";
+  type: "add-plate" | "autofill-tier" | "follow-up";
   plateId?: string;
   tierSize?: BoxTierSize;
+  prompt?: string;
 }
 
 interface ChatMessage {
@@ -48,117 +50,194 @@ function buildConciergeReply(
 ): { text: string; actions?: ChatAction[] } {
   const q = rawInput.toLowerCase();
 
-  // High protein
-  if (
-    q.includes("protein") ||
-    q.includes("proteína") ||
-    q.includes("proteina") ||
-    q.includes("45g") ||
-    q.includes("macro")
-  ) {
-    const topPlates = WEEKLY_MENU.filter((p) => p.protein >= 44);
-    return {
-      text:
-        locale === "es"
-          ? "Nuestros platos más altos en proteína esta semana son Carne Asada al Carbón (48g), Pollo al Achiote (46g) y Costilla Espresso-Chile 12h (44g). ¿Quieres agregarlos directo a tu caja?"
-          : "Our highest-protein plates this week are Wood-Fired Carne Asada (48g), Achiote Fire-Roasted Chicken (46g), and 12-Hour Espresso-Chile Short Rib (44g). Tap below to drop any into your box:",
-      actions: topPlates.map((p) => ({
-        label: `+ ${p[locale].name} (${p.protein}g)`,
-        type: "add-plate",
-        plateId: p.id,
-      })),
-    };
-  }
-
-  // Gluten-free / dairy-free / plant-based
-  if (
-    q.includes("gluten") ||
-    q.includes("dairy") ||
-    q.includes("lácteo") ||
-    q.includes("lacteo") ||
-    q.includes("vegan") ||
-    q.includes("plant")
-  ) {
-    const gfDf = WEEKLY_MENU.filter(
-      (p) => p.tags.includes("gluten-free") && p.tags.includes("dairy-free")
-    );
-    return {
-      text:
-        locale === "es"
-          ? "Cocina 100% libre de aceites de semilla. Estas 3 opciones son simultáneamente Sin Gluten y Sin Lácteos (incluyendo nuestro Bowl de Calabaza y Mole 100% Plant-Based):"
-          : "Everything is 100% seed-oil free. These 3 plates are both Gluten-Free and Dairy-Free (including our 100% Plant-Based Calabaza & Cacao Mole Bowl):",
-      actions: gfDf.map((p) => ({
-        label: `+ ${p[locale].name}`,
-        type: "add-plate",
-        plateId: p.id,
-      })),
-    };
-  }
-
-  // Catering inquiry
+  // Path 3: Catering & Office Lunches (Arlington/DFW offices, clinics, dealerships, events)
   if (
     q.includes("catering") ||
-    q.includes("guest") ||
-    q.includes("persona") ||
-    q.includes("evento") ||
     q.includes("office") ||
-    q.includes("equipo")
+    q.includes("oficina") ||
+    q.includes("clinic") ||
+    q.includes("clínica") ||
+    q.includes("dealership") ||
+    q.includes("concesionario") ||
+    q.includes("event") ||
+    q.includes("evento") ||
+    q.includes("guest") ||
+    q.includes("persona")
   ) {
     return {
       text:
         locale === "es"
-          ? "Para 25 personas recomendamos nuestra Barra Ejecutiva ($22/persona · $550 aprox.) con 2 proteínas a la brasa, 2 guarniciones, salsas artesanales y agua fresca, o el Banquete Familiar ($38/persona). Solo necesitamos 48 horas de anticipación."
-          : "For 25 guests, our Executive Lunch Bar ($22/guest · ~$550) includes 2 wood-fired proteins, 2 seasonal sides, house salsas & agua fresca—or upgrade to our Family-Style Hearth Feast ($38/guest). We just need 48 hours' notice.",
+          ? `¡Con gusto preparamos tu catering en Arlington y DFW! Atendemos oficinas, clínicas, concesionarios y eventos familiares con bandejas caseras de Pechuga Rellena, Carne Frita, Volcán Mofongo, Arroz Mamposteao y más.\n\nPara cotizarte al instante, compárteme:\n• Número de personas y fecha\n• Dirección de entrega en Arlington/DFW\n• Alergias o preferencias de proteína\nTambién puedes llamarnos o textearnos al ${BRAND_CONTACT.phone}.`
+          : `We'd love to cater your Arlington or DFW event! We serve local offices, medical clinics, auto dealerships, and family celebrations with fresh homemade trays (Pechuga Rellena, Carne Frita, Volcan Mofongo, Mamposteao Rice & more).\n\nTo put together your quote, reply with:\n• Headcount & event date\n• Delivery address in Arlington/DFW\n• Any allergies or protein preferences\nYou can also reach us directly at ${BRAND_CONTACT.phone} or ${BRAND_CONTACT.email}.`,
       actions: [
         {
           label:
             locale === "es"
-              ? "Probar 5 platos de degustación"
-              : "Order 5-Plate Tasting Box",
+              ? "Probar Caja de 5 (Degustación)"
+              : "Try a 5-Plate Tasting Box",
           type: "autofill-tier",
           tierSize: 5,
+        },
+        {
+          label:
+            locale === "es"
+              ? "Ver horarios y tarifa de entrega"
+              : "Check Monday delivery & fee",
+          type: "follow-up",
+          prompt:
+            locale === "es"
+              ? "Entrega del lunes y tarifa"
+              : "Monday delivery & fee",
         },
       ],
     };
   }
 
-  // Delivery / cutoff timing
+  // Puerto Rican Soups
+  if (
+    q.includes("soup") ||
+    q.includes("sopa") ||
+    q.includes("mondongo") ||
+    q.includes("caldo")
+  ) {
+    return {
+      text:
+        locale === "es"
+          ? "¡Nuestras Sopas Puertorriqueñas hechas en casa son favoritas cada semana! Tenemos:\n• Mondongo\n• Sopa de Pollo\n• Sopa de Res\n\nTodas cocinadas desde cero sin conservantes ni sabores artificiales. Dime cuántas sopas quieres agregar, cualquier alergia/modificación, tu dirección en Arlington/DFW y tu ventana de entrega de 4 horas para el lunes."
+          : "Our homemade Puerto Rican Soups are available every week alongside our rotating menu:\n• Mondongo\n• Chicken Soup\n• Beef Soup\n\nAll simmered from scratch with zero preservatives or artificial flavors. Tell me which soup(s) you'd like, any allergies or modifications, your Arlington/DFW address, and your preferred Monday 4-hour delivery window!",
+      actions: [
+        {
+          label:
+            locale === "es"
+              ? "Agregar Pechuga Rellena"
+              : "Add Pechuga Rellena",
+          type: "add-plate",
+          plateId: "pechuga-rellena",
+        },
+        {
+          label:
+            locale === "es"
+              ? "Agregar Volcán Mofongo"
+              : "Add Volcan Mofongo",
+          type: "add-plate",
+          plateId: "volcan-mofongo",
+        },
+      ],
+    };
+  }
+
+  // Path 2: Custom / Special Meal Prep Orders (mid-week, custom macros, allergies)
+  if (
+    q.includes("custom") ||
+    q.includes("special") ||
+    q.includes("especial") ||
+    q.includes("personaliz") ||
+    q.includes("macro") ||
+    q.includes("mid-week") ||
+    q.includes("mitad") ||
+    q.includes("allerg") ||
+    q.includes("alerg") ||
+    q.includes("mod")
+  ) {
+    return {
+      text:
+        locale === "es"
+          ? "¡Claro! Hacemos Órdenes de Meal Prep Personalizadas y Especiales (entregas entre semana, macros a tu medida, sustituciones o sopas puertorriqueñas).\n\nPara preparar tu orden a la medida, dime:\n1) Tus proteínas favoritas o metas de macros\n2) Alergias o modificaciones (ej. proteína del Volcán Mofongo: Res, Pollo o Mariscos)\n3) Dirección en Arlington/DFW y ventana de entrega de 4 horas (aplica tarifa local de entrega)."
+          : "Yes! We offer Custom & Special Meal Prep Orders—including mid-week drops, custom macros, allergy-friendly swaps, and Puerto Rican soups.\n\nTo customize your order, reply with:\n1) Target meals/macros or favorite proteins\n2) Custom mods or allergies (e.g., Volcan Mofongo choice: Beef, Chicken, or Seafood)\n3) Your Arlington/DFW delivery address & preferred 4-hour delivery window (flat local delivery fee applies).",
+      actions: [
+        {
+          label:
+            locale === "es"
+              ? "Cargar Caja de 10 Platos"
+              : "Load 10-Meal Box",
+          type: "autofill-tier",
+          tierSize: 10,
+        },
+        {
+          label:
+            locale === "es"
+              ? "Agregar Volcán Mofongo"
+              : "Add Volcan Mofongo",
+          type: "add-plate",
+          plateId: "volcan-mofongo",
+        },
+      ],
+    };
+  }
+
+  // Volcan Mofongo protein choice
+  if (q.includes("mofongo") || q.includes("volcan") || q.includes("volcán")) {
+    return {
+      text:
+        locale === "es"
+          ? "Nuestro Volcán Mofongo viene con tu elección de proteína: Res, Pollo o Mariscos, bañado en salsa criolla hecha en casa. ¿Cuál proteína prefieres? Indícame también si tienes alergias (como mariscos) y tu ventana de entrega de 4 horas el lunes."
+          : "Our signature Volcan Mofongo comes with your choice of Beef, Chicken, or Seafood in homemade criollo sauce. Which protein would you like? Let me know any allergies (like shellfish) plus your Arlington/DFW address and Monday 4-hour delivery window.",
+      actions: [
+        {
+          label:
+            locale === "es"
+              ? "+ Volcán Mofongo a mi caja"
+              : "+ Add Volcan Mofongo to Box",
+          type: "add-plate",
+          plateId: "volcan-mofongo",
+        },
+      ],
+    };
+  }
+
+  // Monday delivery window, cutoff, and delivery fee
   if (
     q.includes("deliver") ||
-    q.includes("when") ||
+    q.includes("monday") ||
+    q.includes("lunes") ||
     q.includes("entreg") ||
-    q.includes("cuándo") ||
-    q.includes("cuando") ||
+    q.includes("fee") ||
+    q.includes("tarifa") ||
+    q.includes("window") ||
+    q.includes("ventana") ||
     q.includes("cutoff") ||
-    q.includes("viernes")
+    q.includes("viernes") ||
+    q.includes("friday")
   ) {
     return {
       text:
         locale === "es"
-          ? "Los pedidos cierran cada viernes a las 8:00 PM en punto. Cocinamos fresco a fuego vivo el sábado y entregamos en bolsas térmicas refrigeradas el domingo entre 4:00 PM y 8:00 PM con rastreo por SMS."
-          : "Orders close every Friday at 8:00 PM sharp. Our chefs cook your batch over live fire Saturday morning, chill immediately, and deliver to your door Sunday 4–8 PM with live SMS tracking.",
+          ? "Así funciona nuestra entrega en Arlington, TX y DFW (sin contratos ni suscripciones):\n• Cierre de pedidos semanales: Viernes 8:00 PM\n• Cocina fresca: Sábado y Domingo en nuestra cocina familiar de Arlington\n• Entrega: Lunes en tu ventana de 4 horas elegida (9 AM–1 PM, 1 PM–5 PM o 4 PM–8 PM)\n• Aplica tarifa local de envío según tu código postal en Arlington/DFW.\n\nCompárteme tu dirección y cualquier alergia/modificación para confirmar tu cupo del lunes."
+          : "Here is our Arlington, TX & DFW delivery schedule (no contracts, no subscriptions):\n• Weekly Order Cutoff: Friday at 8:00 PM\n• Cooked Fresh: Saturday & Sunday from scratch\n• Monday Delivery: Pick your preferred 4-hour window (9 AM–1 PM, 1 PM–5 PM, or 4 PM–8 PM)\n• A local delivery fee applies based on your Arlington/DFW zip code.\n\nShare your delivery address, preferred Monday 4-hour window, and any allergies or custom mods to lock in your box!",
       actions: [
         {
           label:
             locale === "es"
-              ? "Llenar Caja de 5 del Chef"
-              : "Auto-Fill Chef's 5-Meal Box",
+              ? "Llenar Caja de 5 (Los 5 Platos)"
+              : "Fill 5-Meal Box (All 5 Plates)",
           type: "autofill-tier",
           tierSize: 5,
+        },
+        {
+          label:
+            locale === "es"
+              ? "Llenar Caja de 10 (Ahorra 7%)"
+              : "Fill 10-Meal Box (Save 7%)",
+          type: "autofill-tier",
+          tierSize: 10,
         },
       ],
     };
   }
 
-  // Build 10 or 15 or 5 meal box
+  // Path 1: Weekly 5-Plate Meal Prep / Box building
   if (
-    q.includes("15") ||
-    q.includes("10") ||
+    q.includes("weekly") ||
+    q.includes("semanal") ||
     q.includes("5") ||
+    q.includes("10") ||
+    q.includes("15") ||
     q.includes("box") ||
     q.includes("caja") ||
-    q.includes("build") ||
-    q.includes("arma")
+    q.includes("menu") ||
+    q.includes("menú") ||
+    q.includes("plate") ||
+    q.includes("plato")
   ) {
     const requestedSize: BoxTierSize = q.includes("15")
       ? 15
@@ -168,40 +247,62 @@ function buildConciergeReply(
     return {
       text:
         locale === "es"
-          ? `¡Listo! Preparé una selección equilibrada para tu Caja de ${requestedSize} con nuestros 5 platos de temporada (~41g proteína promedio por plato). Toca abajo para cargarla en tu caja interactiva al instante:`
-          : `Done! I curated a balanced ${requestedSize}-Meal Chef's Edit across all 5 seasonal plates (~41g average protein per plate). Tap below to load it straight into your 3D Meal Box:`,
+          ? `Este es nuestro Menú Semanal Puertorriqueño de 5 Platos (sin contratos):\n1. Pechuga Rellena — Arroz Mamposteao, Ensalada de Coditos y Vegetales\n2. Carne Frita — Arroz, Habichuelas y Vegetales\n3. Volcán Mofongo — Res, Pollo o Mariscos\n4. Pasta Chicken Alfredo — Queso y Vegetales Frescos\n5. Espagueti Criollo — Albóndigas Caseras y Ensalada\n\nToca abajo para llenar tu Caja de ${requestedSize} y luego indícame tu proteína del Volcán Mofongo, alergias/modificaciones, dirección y ventana de entrega de 4 horas el lunes.`
+          : `Here is this week's 5-Plate Puerto Rican Menu (no contracts, no commitments):\n1. Pechuga Rellena — Mamposteao Rice, Elbow Salad & Vegetables\n2. Carne Frita — Rice, Beans & Vegetables\n3. Volcan Mofongo — Choice of Beef, Chicken, or Seafood\n4. Chicken Alfredo Pasta — Cheese & Fresh Vegetables\n5. Spanish Spaghetti — Homemade Meatballs & Side Salad\n\nTap below to load your ${requestedSize}-Meal Box, then tell me your Volcan Mofongo protein choice, any allergies/mods, your Arlington/DFW address, and preferred Monday 4-hour delivery window!`,
       actions: [
         {
           label:
             locale === "es"
-              ? `Cargar Caja de ${requestedSize} ahora`
-              : `Load ${requestedSize}-Meal Chef's Box`,
+              ? `Cargar Caja de ${requestedSize} Platos`
+              : `Load ${requestedSize}-Meal Box`,
           type: "autofill-tier",
           tierSize: requestedSize,
+        },
+        {
+          label:
+            locale === "es"
+              ? "+ Pechuga Rellena"
+              : "+ Pechuga Rellena",
+          type: "add-plate",
+          plateId: "pechuga-rellena",
+        },
+        {
+          label:
+            locale === "es"
+              ? "+ Volcán Mofongo"
+              : "+ Volcan Mofongo",
+          type: "add-plate",
+          plateId: "volcan-mofongo",
         },
       ],
     };
   }
 
-  // Default warm chef response
+  // Fallback friendly response capturing order info
   return {
     text:
       locale === "es"
-        ? "Esta semana tenemos 5 platos recién salidos de la brasa—el favorito #1 es la Carne Asada al Carbón (48g proteína) y el Salmón al Guajillo y Miel. ¿Te armo una caja de 5 o 10 platos?"
-        : "This week's 5-plate lineup is led by our Wood-Fired Carne Asada (48g protein) and Guajillo-Honey Glazed Salmon. Want me to auto-fill a 5-meal or 10-meal tasting box for you?",
+        ? `¡Gracias por escribir a The Chef By The Cooper! Para ayudarte más rápido con tu pedido en Arlington/DFW, dime si buscas:\n• Meal Prep Semanal (5, 10 o 15 platos · entrega el lunes)\n• Orden Personalizada / Sopas (Mondongo, Pollo o Res)\n• Catering para oficina, clínica, concesionario o evento\n\nRecuerda incluir modificaciones/alergias, dirección de entrega y tu ventana de 4 horas el lunes. También nos encuentras en ${BRAND_CONTACT.phone}.`
+        : `Thanks for messaging The Chef By The Cooper! Let me know which order path you'd like:\n• Weekly 5-Plate Meal Prep (5, 10, or 15 meals · Monday delivery)\n• Custom / Special Meal Prep & Puerto Rican Soups (Mondongo, Chicken, Beef)\n• Catering & Office Lunches (Arlington/DFW)\n\nShare any allergies/modifications, your delivery address, and your preferred Monday 4-hour delivery window (delivery fee applies), or call/text ${BRAND_CONTACT.phone}.`,
     actions: [
       {
-        label: locale === "es" ? "Armar Caja de 5" : "Build 5-Meal Box",
+        label:
+          locale === "es"
+            ? "Ver Menú Semanal (5 Platos)"
+            : "Load Weekly 5-Meal Box",
         type: "autofill-tier",
         tierSize: 5,
       },
       {
         label:
           locale === "es"
-            ? "Armar Caja de 10 (Envío Gratis)"
-            : "Build 10-Meal Box (Free Delivery)",
-        type: "autofill-tier",
-        tierSize: 10,
+            ? "Sopas Puertorriqueñas"
+            : "Puerto Rican Soups",
+        type: "follow-up",
+        prompt:
+          locale === "es"
+            ? "Sopas Puertorriqueñas"
+            : "Puerto Rican Soups",
       },
     ],
   };
@@ -280,7 +381,7 @@ export function BilingualAIChatDrawer({
     setIsTyping(true);
 
     if (timerRef.current) window.clearTimeout(timerRef.current);
-    const delay = prefersReduced ? 120 : 680;
+    const delay = prefersReduced ? 120 : 620;
     timerRef.current = window.setTimeout(() => {
       const reply = buildConciergeReply(trimmed, locale);
       setMessages((prev) => [
@@ -296,7 +397,7 @@ export function BilingualAIChatDrawer({
     }, delay);
   }
 
-  // Trigger pending prompt from outside CTAs (e.g., Catering quote button)
+  // Trigger pending prompt from outside CTAs
   useEffect(() => {
     if (open && pendingPrompt) {
       sendUserMessage(pendingPrompt);
@@ -306,9 +407,15 @@ export function BilingualAIChatDrawer({
   }, [open, pendingPrompt]);
 
   function handleActionClick(action: ChatAction) {
+    if (action.type === "follow-up" && action.prompt) {
+      sendUserMessage(action.prompt);
+      return;
+    }
+
     if (action.type === "add-plate" && action.plateId) {
       onAddPlate(action.plateId);
       const plate = WEEKLY_MENU.find((p) => p.id === action.plateId);
+      const isMofongo = action.plateId === "volcan-mofongo";
       setMessages((prev) => [
         ...prev,
         {
@@ -316,8 +423,8 @@ export function BilingualAIChatDrawer({
           sender: "ai",
           text:
             locale === "es"
-              ? `¡Agregado! Sumé ${plate?.es.name ?? "el plato"} a tu caja semanal.`
-              : `Added! Dropped ${plate?.en.name ?? "that plate"} into your weekly meal box.`,
+              ? `¡Agregado! Sumé ${plate?.es.name ?? "el plato"} a tu caja semanal.${isMofongo ? " ¿Qué proteína prefieres para el Volcán Mofongo (Res, Pollo o Mariscos)?" : ""} Cuando estés listo, dime cualquier alergia/modificación, tu dirección y tu ventana de 4 horas para el lunes.`
+              : `Added! Dropped ${plate?.en.name ?? "that plate"} into your weekly meal box.${isMofongo ? " Which protein would you like for your Volcan Mofongo (Beef, Chicken, or Seafood)?" : ""} Whenever you're ready, share any allergies/mods, your delivery address, and your Monday 4-hour delivery window.`,
         },
       ]);
     } else if (action.type === "autofill-tier" && action.tierSize) {
@@ -330,8 +437,8 @@ export function BilingualAIChatDrawer({
           sender: "ai",
           text:
             locale === "es"
-              ? `¡Tu Caja de ${action.tierSize} está llena con nuestra curaduría del chef! Revisa el avance flotante abajo para reservar tu entrega del domingo.`
-              : `Your ${action.tierSize}-Meal Box is now packed with our Chef's Edit! Check the floating meal box bar below whenever you're ready to reserve Sunday delivery.`,
+              ? `¡Tu Caja de ${action.tierSize} está llena con los 5 platos de The Chef By The Cooper! Para finalizar tu entrega del lunes, indícame:\n• Proteína del Volcán Mofongo (Res, Pollo o Mariscos)\n• Alergias o modificaciones\n• Dirección en Arlington/DFW y ventana de 4 horas el lunes (aplica tarifa local de envío).`
+              : `Your ${action.tierSize}-Meal Box is loaded with all 5 plates from The Chef By The Cooper! To finalize Monday delivery, share:\n• Volcan Mofongo choice (Beef, Chicken, or Seafood)\n• Any allergies or custom mods\n• Arlington/DFW delivery address & preferred Monday 4-hour delivery window (local delivery fee applies).`,
         },
       ]);
     }
@@ -404,18 +511,20 @@ export function BilingualAIChatDrawer({
               {/* Header */}
               <div className="flex items-center justify-between gap-3 bg-[#1C1917] px-5 py-4 text-[#FAF6F0]">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#C84B31] to-[#E5A93C] text-[#1C1917] shadow-md">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#C84B31] to-[#E5A93C] text-[#1C1917] shadow-md">
                     <Sparkles className="h-5 w-5" />
                   </div>
-                  <div>
-                    <h2 className="font-serif text-base font-semibold leading-tight">
+                  <div className="min-w-0">
+                    <h2 className="truncate font-serif text-base font-semibold leading-tight">
                       {t.title}
                     </h2>
-                    <p className="text-[11px] text-[#E5A93C]">{t.subtitle}</p>
+                    <p className="truncate text-[11px] text-[#E5A93C]">
+                      {t.subtitle}
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   {/* Inline EN | ES Switch */}
                   <div
                     role="group"
@@ -449,7 +558,7 @@ export function BilingualAIChatDrawer({
                   <button
                     type="button"
                     onClick={() => onOpenChange(false)}
-                    aria-label="Close AI Concierge"
+                    aria-label="Close Ordering Assistant"
                     className="rounded-xl p-1.5 text-[#FAF6F0]/75 transition hover:bg-[#FAF6F0]/10 hover:text-[#FAF6F0]"
                   >
                     <X className="h-5 w-5" />
@@ -470,7 +579,7 @@ export function BilingualAIChatDrawer({
                     }`}
                   >
                     <div
-                      className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm ${
+                      className={`max-w-[90%] whitespace-pre-line rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm ${
                         msg.sender === "user"
                           ? "rounded-br-sm bg-[#C84B31] text-[#FAF6F0]"
                           : "rounded-bl-sm border border-[#1C1917]/10 bg-[#FFFDF9] text-[#1C1917]"
@@ -502,7 +611,11 @@ export function BilingualAIChatDrawer({
                   <m.div
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    aria-label={locale === "es" ? "Chef escribiendo" : "Chef is typing"}
+                    aria-label={
+                      locale === "es"
+                        ? "Asistente escribiendo"
+                        : "Assistant is typing"
+                    }
                     className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-[#1C1917]/10 bg-[#FFFDF9] px-4 py-3 shadow-sm"
                   >
                     {[0, 1, 2].map((dot) => (
@@ -531,7 +644,7 @@ export function BilingualAIChatDrawer({
               <div className="border-t border-[#1C1917]/10 bg-[#F2E9DC]/75 px-4 py-3">
                 <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#1C1917]/60">
                   <Globe className="h-3 w-3 text-[#C84B31]" />
-                  {locale === "es" ? "Sugerencias rápidas" : "Tap-to-pick prompts"}
+                  {locale === "es" ? "Opciones rápidas" : "Quick order paths"}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {t.chips.map((chip) => (

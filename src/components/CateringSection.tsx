@@ -45,10 +45,10 @@ export function CateringSection({
                 <span className="inline-flex items-center gap-2 font-semibold">
                   <Users className="h-4 w-4 text-[#E5A93C]" />
                   {locale === "es"
-                    ? "12 a 150+ Invitados · Servicio Bilingüe"
-                    : "12 to 150+ Guests · Bilingual Hospitality"}
+                    ? "Oficinas, Clínicas, Concesionarios y Eventos · DFW"
+                    : "Offices, Clinics, Dealerships & Events · Arlington & DFW"}
                 </span>
-                <span className="font-mono text-[#E5A93C]">48h Notice</span>
+                <span className="font-mono text-[#E5A93C]">(787) 639-5503</span>
               </div>
             </div>
           </Reveal>
@@ -98,8 +98,8 @@ export function CateringSection({
                   <>
                     <CheckCircle2 className="h-4 w-4 text-[#E5A93C]" />
                     {locale === "es"
-                      ? "¡Solicitud Enviada! Te contactamos hoy"
-                      : "Tasting Inquiry Received!"}
+                      ? "¡Cotización Solicitada! Te contactamos pronto"
+                      : "Catering Inquiry Received!"}
                   </>
                 ) : (
                   <>
@@ -114,8 +114,8 @@ export function CateringSection({
                 onClick={() =>
                   onOpenChatWithPrompt(
                     locale === "es"
-                      ? "Catering para 25 personas"
-                      : "Catering for 25 guests"
+                      ? "Catering y Oficinas DFW"
+                      : "Catering & Office Lunches"
                   )
                 }
                 className="inline-flex items-center gap-2 rounded-2xl border border-[#1C1917]/20 bg-[#FAF6F0] px-5 py-3.5 text-sm font-semibold text-[#1C1917] transition hover:border-[#C84B31] hover:text-[#C84B31]"

@@ -5,11 +5,16 @@ import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 interface HeroVideoBackgroundProps {
+  /** Only render and request /video/hero.mp4 when the clip is present/configured. */
+  videoEnabled?: boolean;
+  videoSrc?: string;
   motionLabelPause?: string;
   motionLabelPlay?: string;
 }
 
 export function HeroVideoBackground({
+  videoEnabled = false,
+  videoSrc = "/video/hero.mp4",
   motionLabelPause = "Pause background motion",
   motionLabelPlay = "Play background motion",
 }: HeroVideoBackgroundProps) {
@@ -18,9 +23,10 @@ export function HeroVideoBackground({
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const [videoReady, setVideoReady] = useState(false);
-  const [videoMissing, setVideoMissing] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
   const [userPaused, setUserPaused] = useState(false);
 
+  const shouldRenderVideo = Boolean(videoEnabled && !videoFailed && !prefersReduced);
   const motionDisabled = Boolean(prefersReduced || userPaused);
 
   const { scrollYProgress } = useScroll({
@@ -37,7 +43,7 @@ export function HeroVideoBackground({
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || videoMissing) return;
+    if (!video || !shouldRenderVideo) return;
 
     if (motionDisabled) {
       video.pause();
@@ -46,7 +52,7 @@ export function HeroVideoBackground({
         // Mobile Low Power Mode may block autoplay; poster fallback remains crisp.
       });
     }
-  }, [motionDisabled, videoReady, videoMissing]);
+  }, [motionDisabled, videoReady, shouldRenderVideo]);
 
   return (
     <div
@@ -64,11 +70,11 @@ export function HeroVideoBackground({
           decoding="async"
           className={`h-full w-full object-cover object-center transition-opacity duration-700 ${
             motionDisabled ? "" : "animate-hero-ken-burns"
-          } ${videoReady && !videoMissing ? "opacity-0" : "opacity-100"}`}
+          } ${videoReady && shouldRenderVideo ? "opacity-0" : "opacity-100"}`}
         />
 
-        {/* Layer 2: Ambient hearth-ember & culinary steam shimmer fallback (active until hero.mp4 is dropped in) */}
-        {!videoReady && !motionDisabled && (
+        {/* Layer 2: Ambient kitchen warmth & culinary steam shimmer fallback (active until hero.mp4 is added) */}
+        {(!videoReady || !shouldRenderVideo) && !motionDisabled && (
           <div aria-hidden="true" className="absolute inset-0">
             <div
               className="animate-hearth-glow absolute inset-0"
@@ -94,8 +100,8 @@ export function HeroVideoBackground({
           </div>
         )}
 
-        {/* Layer 3: Drop-in ambient cooking video (/public/video/hero.mp4) */}
-        {!videoMissing && !prefersReduced && (
+        {/* Layer 3: Drop-in ambient cooking video (only requested once public/video/hero.mp4 exists) */}
+        {shouldRenderVideo && (
           <video
             ref={videoRef}
             autoPlay
@@ -106,12 +112,12 @@ export function HeroVideoBackground({
             poster="/images/hero-poster.jpg"
             aria-hidden="true"
             onCanPlay={() => setVideoReady(true)}
-            onError={() => setVideoMissing(true)}
+            onError={() => setVideoFailed(true)}
             className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ${
               videoReady ? "opacity-100" : "opacity-0"
             }`}
           >
-            <source src="/video/hero.mp4" type="video/mp4" />
+            <source src={videoSrc} type="video/mp4" />
           </video>
         )}
       </m.div>
@@ -134,13 +140,13 @@ export function HeroVideoBackground({
         }}
       />
 
-      {/* Subtle warm radial glow at hearth focal point */}
+      {/* Subtle warm radial grain texture */}
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-culinary-grain opacity-50"
       />
 
-      {/* Accessible ambient motion control (bottom-left of hero) */}
+      {/* Accessible ambient motion control (bottom-right of hero) */}
       {!prefersReduced && (
         <button
           type="button"
@@ -155,13 +161,13 @@ export function HeroVideoBackground({
             <Pause className="h-3 w-3 text-[#E5A93C]" />
           )}
           <span className="hidden sm:inline">
-            {videoReady
+            {videoReady && shouldRenderVideo
               ? userPaused
                 ? "Play clip"
-                : "Ambient clip"
+                : "Kitchen clip"
               : userPaused
                 ? "Resume motion"
-                : "Hearth ambient"}
+                : "Kitchen ambient"}
           </span>
         </button>
       )}

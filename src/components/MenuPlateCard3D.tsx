@@ -198,11 +198,9 @@ export function MenuPlateCard3D({
                     key={tag}
                     className="rounded-md bg-[#FAF6F0] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#1C1917]/75 ring-1 ring-[#1C1917]/10"
                   >
-                    {tag === "gluten-free"
-                      ? "GF"
-                      : tag === "dairy-free"
-                        ? "DF"
-                        : "VEGAN"}
+                    {tag === "boricua-classic"
+                      ? "BORICUA"
+                      : "PASTA"}
                   </span>
                 ))}
             </div>

@@ -26,15 +26,18 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://brasaandmesa.com"
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://thechefbythecooper.com"
   ),
-  title: "BRASA & MESA — Wood-Fired Weekly Chef Meal Prep & Catering",
+  title:
+    "The Chef By The Cooper — Authentic Puerto Rican Meal Prep & Catering | Arlington, TX & DFW",
   description:
-    "Five rotating small-batch wood-fired chef plates prepared fresh Saturday and delivered chilled Sunday. Build your 5, 10, or 15-meal box before Friday 8 PM.",
+    "Authentic homemade Puerto Rican meal prep and catering in Arlington, TX & DFW. Five rotating Boricua dishes—order by Friday 8 PM, cooked fresh Saturday & Sunday, delivered Monday. No contracts, no subscriptions.",
   openGraph: {
-    title: "BRASA & MESA — Flagship Weekly Meal Prep & Catering",
+    title: "The Chef By The Cooper — Authentic Puerto Rican Meal Prep & Catering",
     description:
-      "Wood-fired chef plates ready in 3 minutes. 100% seed-oil free, 42–48g protein per plate, Sunday chilled delivery.",
+      "Homemade Boricua flavor delivered fresh every Monday across Arlington, TX & DFW. Weekly 5-plate meal prep, Puerto Rican soups, custom meal prep, and office catering.",
+    url: "https://thechefbythecooper.com",
+    siteName: "The Chef By The Cooper",
     images: ["/images/hero-poster.jpg"],
   },
 };

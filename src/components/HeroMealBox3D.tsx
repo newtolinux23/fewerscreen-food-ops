@@ -276,12 +276,10 @@ export function HeroMealBox3D({
                   t.remaining(remaining)
                 )}
               </span>
-              {activeTier.freeDelivery && (
-                <span className="hidden items-center gap-1 text-[10px] font-medium text-[#E5A93C] sm:inline-flex">
-                  <Truck className="h-3 w-3" />
-                  {t.freeShip}
-                </span>
-              )}
+              <span className="hidden items-center gap-1 text-[10px] font-medium text-[#E5A93C] sm:inline-flex">
+                <Truck className="h-3 w-3" />
+                {t.deliveryNote}
+              </span>
             </div>
           </div>
         </div>
