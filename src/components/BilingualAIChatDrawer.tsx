@@ -4,6 +4,7 @@ import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import {
   ChefHat,
   Globe,
+  MessageCircle,
   Plus,
   SendHorizontal,
   Sparkles,
@@ -15,15 +16,37 @@ import {
   COPY,
   WEEKLY_MENU,
   type BoxTierSize,
+  type ChatIntent,
   type Locale,
 } from "@/data/storefront";
+import { captureAttribution, getAttribution } from "@/lib/attribution";
+import { kitchenSummary, plateName, type OrderPayload } from "@/lib/orders";
+import { TENANT, type MofongoProtein, type OrderType } from "@/lib/tenant";
+
+/* ------------------------------------------------------------------ */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
+
+type ActionType =
+  | "add-plate"
+  | "autofill-tier"
+  | "follow-up"
+  | "answer"
+  | "start"
+  | "fill-box"
+  | "pick-myself"
+  | "submit"
+  | "restart"
+  | "link";
 
 interface ChatAction {
   label: string;
-  type: "add-plate" | "autofill-tier" | "follow-up";
+  type: ActionType;
   plateId?: string;
   tierSize?: BoxTierSize;
   prompt?: string;
+  path?: OrderType;
+  href?: string;
 }
 
 interface ChatMessage {
@@ -31,6 +54,42 @@ interface ChatMessage {
   sender: "ai" | "user";
   text: string;
   actions?: ChatAction[];
+}
+
+type StepKey =
+  | "box"
+  | "details"
+  | "eventType"
+  | "headcount"
+  | "eventDate"
+  | "mofongo"
+  | "mods"
+  | "window"
+  | "when"
+  | "address"
+  | "contact"
+  | "review";
+
+interface Draft {
+  boxConfirmed: boolean;
+  boxSnapshot: Record<string, number> | null;
+  mofongoProtein: MofongoProtein | null;
+  modsAllergies: string | null;
+  window: string | null;
+  preferredDate: string | null;
+  address: string | null;
+  name: string | null;
+  phone: string | null;
+  details: string | null;
+  headcount: number | null;
+  eventDate: string | null;
+  eventType: string | null;
+}
+
+interface Intake {
+  path: OrderType;
+  step: StepKey;
+  draft: Draft;
 }
 
 interface BilingualAIChatDrawerProps {
@@ -42,271 +101,571 @@ interface BilingualAIChatDrawerProps {
   onConsumePendingPrompt: () => void;
   onAddPlate: (plateId: string) => void;
   onApplyPresetBox: (size: BoxTierSize, plateIds: string[]) => void;
+  onSetBox: (size: BoxTierSize, counts: Record<string, number>) => void;
+  boxItems: Record<string, number>;
+  tierSize: BoxTierSize;
 }
 
-function buildConciergeReply(
-  rawInput: string,
+const EMPTY_DRAFT: Draft = {
+  boxConfirmed: false,
+  boxSnapshot: null,
+  mofongoProtein: null,
+  modsAllergies: null,
+  window: null,
+  preferredDate: null,
+  address: null,
+  name: null,
+  phone: null,
+  details: null,
+  headcount: null,
+  eventDate: null,
+  eventType: null,
+};
+
+const WINDOWS = TENANT.ordering.deliveryWindows;
+const NO_MODS = "none";
+
+/* ------------------------------------------------------------------ */
+/* Parsing helpers                                                     */
+/* ------------------------------------------------------------------ */
+
+const L = (locale: Locale, en: string, es: string) => (locale === "es" ? es : en);
+
+function boxCount(items: Record<string, number>) {
+  return Object.values(items).reduce((a, b) => a + b, 0);
+}
+
+function parseProtein(q: string): MofongoProtein | null {
+  if (/(beef|res|carne)/.test(q)) return "beef";
+  if (/(chicken|pollo)/.test(q)) return "chicken";
+  if (/(seafood|marisco|shrimp|camar)/.test(q)) return "seafood";
+  return null;
+}
+
+function proteinLabel(p: MofongoProtein, locale: Locale) {
+  const map = {
+    beef: ["Beef", "Res"],
+    chicken: ["Chicken", "Pollo"],
+    seafood: ["Seafood", "Mariscos"],
+  } as const;
+  return map[p][locale === "es" ? 1 : 0];
+}
+
+function parseWindow(raw: string): string | null {
+  const exact = WINDOWS.find((w) => raw.includes(w));
+  if (exact) return exact;
+  const q = raw.toLowerCase();
+  if (/\b9\b|morning|mañana|temprano/.test(q)) return WINDOWS[0] ?? null;
+  if (/\b4\b|evening|noche|after work|late/.test(q)) return WINDOWS[2] ?? null;
+  if (/\b1\b|afternoon|tarde|lunch|mediod/.test(q)) return WINDOWS[1] ?? null;
+  return null;
+}
+
+const PHONE_RE = /(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/;
+
+function parseContact(raw: string): { name: string | null; phone: string | null } {
+  const match = raw.match(PHONE_RE);
+  const phone = match ? match[0].trim() : null;
+  const name = (match ? raw.replace(match[0], " ") : raw)
+    .replace(/\b(my name is|i'm|im|me llamo|soy|name|nombre|phone|tel|cel|number|número)\b[:\s]*/gi, " ")
+    .replace(/[,;|·-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return { name: name.length >= 2 ? name.slice(0, 120) : null, phone };
+}
+
+function isYes(q: string) {
+  return /^(y|yes|yeah|yep|sure|ok|okay|si|sí|dale|claro|perfect|looks good|confirm|confirmar|correct|correcto)\b/.test(q);
+}
+
+function isCancel(q: string) {
+  return /^(cancel|cancelar|start over|empezar de nuevo|reset|reiniciar)\b/.test(q);
+}
+
+/** Fill the remaining slots, favoring plates the shopper has fewest of. */
+function fillRemaining(
+  items: Record<string, number>,
+  size: BoxTierSize
+): Record<string, number> {
+  const next = { ...items };
+  let remaining = size - boxCount(next);
+  while (remaining > 0) {
+    const plate = [...WEEKLY_MENU].sort((a, b) => (next[a.id] ?? 0) - (next[b.id] ?? 0))[0];
+    next[plate.id] = (next[plate.id] ?? 0) + 1;
+    remaining -= 1;
+  }
+  return next;
+}
+
+function detectIntent(q: string): ChatIntent | "mofongo" | null {
+  if (/(cater|office|oficina|clinic|clínica|dealership|concesionario|event|evento|party|fiesta|guest|invitad)/.test(q))
+    return "catering";
+  if (/(custom|special|especial|personaliz|macro|mid-week|entre semana|mitad)/.test(q))
+    return "special_order";
+  if (/(soup|sopa|mondongo|caldo)/.test(q)) return "soups";
+  if (/(weekly|semanal|\bbox\b|caja)/.test(q)) return "weekly_prep";
+  if (/(mofongo|volc)/.test(q)) return "mofongo";
+  if (/(deliver|monday|lunes|entreg|fee|tarifa|window|ventana|cutoff|viernes|friday)/.test(q))
+    return "delivery";
+  if (/(menu|menú|plate|plato|\b(5|10|15)\b)/.test(q)) return "weekly_prep";
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Intake flow                                                         */
+/* ------------------------------------------------------------------ */
+
+function stepsFor(path: OrderType, d: Draft, liveBox: Record<string, number>): StepKey[] {
+  const box = d.boxSnapshot ?? liveBox;
+  if (path === "weekly_prep") {
+    return [
+      "box",
+      ...((box["volcan-mofongo"] ?? 0) > 0 ? (["mofongo"] as StepKey[]) : []),
+      "mods",
+      "window",
+      "address",
+      "contact",
+      "review",
+    ];
+  }
+  if (path === "special_order") {
+    return [
+      "details",
+      ...(d.details && /mofongo|volc/i.test(d.details) ? (["mofongo"] as StepKey[]) : []),
+      "mods",
+      "when",
+      "address",
+      "contact",
+      "review",
+    ];
+  }
+  return ["eventType", "headcount", "eventDate", "mods", "address", "contact", "review"];
+}
+
+function satisfied(step: StepKey, d: Draft): boolean {
+  switch (step) {
+    case "box":
+      return d.boxConfirmed;
+    case "mofongo":
+      return d.mofongoProtein !== null;
+    case "mods":
+      return d.modsAllergies !== null;
+    case "window":
+      return d.window !== null;
+    case "when":
+      return d.preferredDate !== null;
+    case "address":
+      return d.address !== null;
+    case "contact":
+      return d.name !== null && d.phone !== null;
+    case "details":
+      return d.details !== null;
+    case "eventType":
+      return d.eventType !== null;
+    case "headcount":
+      return d.headcount !== null;
+    case "eventDate":
+      return d.eventDate !== null;
+    case "review":
+      return false;
+  }
+}
+
+function nextStep(path: OrderType, d: Draft, liveBox: Record<string, number>): StepKey {
+  return stepsFor(path, d, liveBox).find((s) => !satisfied(s, d)) ?? "review";
+}
+
+function buildPayload(
+  intake: Intake,
+  locale: Locale,
+  liveBox: Record<string, number>,
+  tierSize: BoxTierSize
+): OrderPayload {
+  const d = intake.draft;
+  const items = Object.entries(liveBox)
+    .filter(([, qty]) => qty > 0)
+    .map(([plateId, qty]) => ({ plateId, qty }));
+  return {
+    type: intake.path,
+    locale,
+    customer: { name: d.name ?? "", phone: d.phone ?? "" },
+    delivery: {
+      address: d.address ?? "",
+      window: d.window,
+      preferredDate: d.preferredDate,
+    },
+    box: intake.path === "weekly_prep" ? { tierSize, items } : null,
+    mofongoProtein: d.mofongoProtein,
+    modsAllergies: d.modsAllergies === NO_MODS ? null : d.modsAllergies,
+    details: d.details,
+    catering:
+      intake.path === "catering"
+        ? { headcount: d.headcount, eventDate: d.eventDate, eventType: d.eventType }
+        : null,
+    attribution: getAttribution(),
+  };
+}
+
+function textKitchenActions(locale: Locale, summary: string): ChatAction[] {
+  const body = encodeURIComponent(summary.slice(0, 900));
+  const digits = TENANT.contact.phoneE164.replace(/\D/g, "");
+  return [
+    {
+      label: L(locale, "Text it to the kitchen", "Enviarlo por texto"),
+      type: "link",
+      href: `sms:${TENANT.contact.phoneE164}?&body=${body}`,
+    },
+    {
+      label: "WhatsApp",
+      type: "link",
+      href: `https://wa.me/${digits}?text=${body}`,
+    },
+  ];
+}
+
+function boxLines(items: Record<string, number>, locale: Locale) {
+  return Object.entries(items)
+    .filter(([, q]) => q > 0)
+    .map(([id, q]) => `• ${q}× ${plateName(id, locale)}`)
+    .join("\n");
+}
+
+function questionFor(
+  step: StepKey,
+  intake: Intake,
+  locale: Locale,
+  liveBox: Record<string, number>,
+  tierSize: BoxTierSize
+): { text: string; actions?: ChatAction[] } {
+  const d = intake.draft;
+  switch (step) {
+    case "box": {
+      const count = boxCount(liveBox);
+      if (count === tierSize) {
+        return {
+          text: L(
+            locale,
+            `Here's your ${tierSize}-meal box right now:\n${boxLines(liveBox, locale)}\n\nLook good?`,
+            `Así va tu caja de ${tierSize}:\n${boxLines(liveBox, locale)}\n\n¿Todo bien así?`
+          ),
+          actions: [
+            { label: L(locale, "Looks good", "Así está perfecto"), type: "answer", prompt: L(locale, "Looks good", "Sí, perfecto") },
+            { label: L(locale, "Let me change plates", "Quiero cambiar platos"), type: "pick-myself" },
+          ],
+        };
+      }
+      return {
+        text: L(
+          locale,
+          `You've got ${count} of ${tierSize} plates picked${count ? `:\n${boxLines(liveBox, locale)}` : "."}\n\nWant me to fill the rest with a mix of this week's plates, or would you rather pick them yourself?`,
+          `Llevas ${count} de ${tierSize} platos${count ? `:\n${boxLines(liveBox, locale)}` : "."}\n\n¿Te completo la caja con una mezcla del menú de esta semana, o prefieres escogerlos tú?`
+        ),
+        actions: [
+          { label: L(locale, "Fill the rest for me", "Complétala tú"), type: "fill-box" },
+          { label: L(locale, "I'll pick them", "Los escojo yo"), type: "pick-myself" },
+        ],
+      };
+    }
+    case "mofongo":
+      return {
+        text: L(
+          locale,
+          "For your Volcan Mofongo — beef, chicken, or seafood? All three come in our homemade criollo sauce.",
+          "Para tu Volcán Mofongo — ¿res, pollo o mariscos? Los tres van en nuestra salsa criolla casera."
+        ),
+        actions: (["beef", "chicken", "seafood"] as MofongoProtein[]).map((p) => ({
+          label: proteinLabel(p, locale),
+          type: "answer" as const,
+          prompt: proteinLabel(p, locale),
+        })),
+      };
+    case "mods":
+      return {
+        text: L(
+          locale,
+          intake.path === "catering"
+            ? "Any allergies or dietary needs in the group? Shellfish, gluten, dairy, no pork — tell me and the kitchen will plan around it."
+            : "Any allergies or changes we should know about? No onions, no pork, extra rice, light sauce… just tell me like you'd tell family.",
+          intake.path === "catering"
+            ? "¿Alguien del grupo tiene alergias o dieta especial? Mariscos, gluten, lácteos, sin cerdo… dime y la cocina lo planifica."
+            : "¿Alergias o cambios que debamos saber? Sin cebolla, sin cerdo, más arroz, poca salsa… dímelo como se lo dirías a la familia."
+        ),
+        actions: [
+          { label: L(locale, "No allergies, all good", "Ninguna, todo bien"), type: "answer", prompt: L(locale, "No allergies", "Ninguna") },
+        ],
+      };
+    case "window":
+      return {
+        text: L(
+          locale,
+          "Which Monday delivery window works for you?",
+          "¿Qué ventana de entrega del lunes te funciona?"
+        ),
+        actions: WINDOWS.map((w) => ({ label: w, type: "answer" as const, prompt: w })),
+      };
+    case "when":
+      return {
+        text: L(
+          locale,
+          `When do you need it? Our regular drop is Monday (${WINDOWS.join(", ")}), and we can talk mid-week for special orders.`,
+          `¿Para cuándo lo necesitas? La entrega regular es el lunes (${WINDOWS.join(", ")}), y para órdenes especiales podemos cuadrar entre semana.`
+        ),
+        actions: WINDOWS.map((w) => ({
+          label: L(locale, `Monday ${w}`, `Lunes ${w}`),
+          type: "answer" as const,
+          prompt: L(locale, `Monday ${w}`, `Lunes ${w}`),
+        })),
+      };
+    case "address":
+      return {
+        text: L(
+          locale,
+          intake.path === "catering"
+            ? "What's the address for the event? (Street, city and ZIP, plus any gate code or suite.)"
+            : "What address are we bringing it to? Street, city and ZIP, plus any apartment, gate code or suite number.",
+          intake.path === "catering"
+            ? "¿Cuál es la dirección del evento? (Calle, ciudad y ZIP, más código de portón o suite.)"
+            : "¿A qué dirección te lo llevamos? Calle, ciudad y ZIP, más apartamento, código de portón o suite."
+        ),
+      };
+    case "contact":
+      return {
+        text: L(
+          locale,
+          "Last thing — your name and the best number to text you?",
+          "Último detalle — ¿tu nombre y el mejor número para textearte?"
+        ),
+      };
+    case "details":
+      return {
+        text: L(
+          locale,
+          "Tell me what you have in mind — soups (Mondongo, chicken or beef), custom macros, double protein, a mid-week drop, whatever you need.",
+          "Cuéntame qué tienes en mente — sopas (Mondongo, pollo o res), macros a la medida, doble proteína, entrega entre semana, lo que necesites."
+        ),
+      };
+    case "eventType":
+      return {
+        text: L(
+          locale,
+          "¡Qué bueno! What are we catering?",
+          "¡Qué bueno! ¿Para qué es el catering?"
+        ),
+        actions: [
+          L(locale, "Office lunch", "Almuerzo de oficina"),
+          L(locale, "Clinic / medical team", "Clínica / equipo médico"),
+          L(locale, "Dealership sales day", "Día de ventas (concesionario)"),
+          L(locale, "Family party", "Fiesta familiar"),
+        ].map((label) => ({ label, type: "answer" as const, prompt: label })),
+      };
+    case "headcount":
+      return {
+        text: L(locale, "About how many people are we feeding?", "¿Para cuántas personas, más o menos?"),
+        actions: ["15", "25", "50", "100"].map((n) => ({ label: n, type: "answer" as const, prompt: n })),
+      };
+    case "eventDate":
+      return {
+        text: L(
+          locale,
+          "What date and time is it? (Give us at least a week's notice for bigger groups.)",
+          "¿Qué fecha y hora es? (Para grupos grandes, avísanos con una semana por lo menos.)"
+        ),
+      };
+    case "review": {
+      const payload = buildPayload(intake, locale, liveBox, tierSize);
+      const summary = kitchenSummary(payload);
+      const lines: string[] = [];
+      if (intake.path === "weekly_prep") {
+        lines.push(L(locale, `${tierSize}-meal box:`, `Caja de ${tierSize}:`), boxLines(liveBox, locale));
+      }
+      if (d.details) lines.push(`${L(locale, "Request", "Pedido")}: ${d.details}`);
+      if (d.eventType) lines.push(`${L(locale, "Event", "Evento")}: ${d.eventType} · ${d.headcount ?? "?"} ${L(locale, "people", "personas")} · ${d.eventDate ?? ""}`);
+      if (d.mofongoProtein) lines.push(`Volcan Mofongo: ${proteinLabel(d.mofongoProtein, locale)}`);
+      lines.push(`${L(locale, "Allergies/changes", "Alergias/cambios")}: ${d.modsAllergies === NO_MODS ? L(locale, "none", "ninguna") : d.modsAllergies}`);
+      if (d.window) lines.push(`${L(locale, "Monday", "Lunes")}: ${d.window}`);
+      if (d.preferredDate) lines.push(`${L(locale, "When", "Cuándo")}: ${d.preferredDate}`);
+      lines.push(`${L(locale, "Address", "Dirección")}: ${d.address}`);
+      lines.push(`${L(locale, "Contact", "Contacto")}: ${d.name} · ${d.phone}`);
+      return {
+        text: `${L(locale, "Here's what I'm sending the kitchen:", "Esto es lo que le paso a la cocina:")}\n\n${lines.join("\n")}`,
+        actions: [
+          {
+            label:
+              intake.path === "weekly_prep"
+                ? L(locale, "Pay securely with Square", "Pagar seguro con Square")
+                : L(locale, "Send it to the kitchen", "Enviar a la cocina"),
+            type: "submit",
+          },
+          { label: L(locale, "Start over", "Empezar de nuevo"), type: "restart" },
+          ...textKitchenActions(locale, summary),
+        ],
+      };
+    }
+  }
+}
+
+/** Apply a free-text answer to the current step. Returns a re-ask hint on failure. */
+function applyAnswer(
+  intake: Intake,
+  raw: string,
+  locale: Locale
+): { draft: Draft; retry?: string } {
+  const d = { ...intake.draft };
+  const q = raw.toLowerCase().trim();
+  switch (intake.step) {
+    case "box":
+      if (isYes(q)) {
+        d.boxConfirmed = true;
+        return { draft: d };
+      }
+      return { draft: d, retry: L(locale, "Tap “Looks good” when your box is ready, or I can fill it for you.", "Toca “Así está perfecto” cuando tu caja esté lista, o te la completo yo.") };
+    case "mofongo": {
+      const p = parseProtein(q);
+      if (!p) return { draft: d, retry: L(locale, "Beef, chicken, or seafood?", "¿Res, pollo o mariscos?") };
+      d.mofongoProtein = p;
+      return { draft: d };
+    }
+    case "mods":
+      // Only a bare "no"/"none" counts as no mods; "no onions", "no shellfish" are real mods.
+      d.modsAllergies = /^(no|none|nope|nada|ninguna|ninguno|n\/a|no allergies|sin alergias|all good|todo bien|no allergies,? all good|ninguna,? todo bien)[\s.!]*$/.test(q)
+        ? NO_MODS
+        : raw.trim().slice(0, 1000);
+      return { draft: d };
+    case "window": {
+      const w = parseWindow(raw);
+      if (!w) return { draft: d, retry: L(locale, `Pick one: ${WINDOWS.join(", ")}`, `Escoge una: ${WINDOWS.join(", ")}`) };
+      d.window = w;
+      return { draft: d };
+    }
+    case "when":
+      d.preferredDate = raw.trim().slice(0, 60);
+      d.window = parseWindow(raw);
+      return { draft: d };
+    case "address":
+      if (raw.trim().length < 8 || !/\d/.test(raw)) {
+        return { draft: d, retry: L(locale, "I need the full street address with the number and ZIP so the driver finds you.", "Necesito la dirección completa con número y ZIP para que el chofer te encuentre.") };
+      }
+      d.address = raw.trim().slice(0, 300);
+      return { draft: d };
+    case "contact": {
+      const c = parseContact(raw);
+      if (c.phone) d.phone = c.phone;
+      if (c.name) d.name = c.name;
+      if (!d.phone) return { draft: d, retry: L(locale, "What's the best phone number to text you?", "¿Cuál es el mejor número para textearte?") };
+      if (!d.name) return { draft: d, retry: L(locale, "And what name should we put on the order?", "¿Y a nombre de quién va la orden?") };
+      return { draft: d };
+    }
+    case "details":
+      if (q.length < 3) return { draft: d, retry: L(locale, "Tell me a little more?", "¿Me cuentas un poco más?") };
+      d.details = raw.trim().slice(0, 2000);
+      return { draft: d };
+    case "eventType":
+      d.eventType = raw.trim().slice(0, 120);
+      return { draft: d };
+    case "headcount": {
+      const n = parseInt(q.match(/\d+/)?.[0] ?? "", 10);
+      if (!(n > 0)) return { draft: d, retry: L(locale, "Just a rough number is fine — how many people?", "Un número aproximado está bien — ¿cuántas personas?") };
+      d.headcount = n;
+      return { draft: d };
+    }
+    case "eventDate":
+      d.eventDate = raw.trim().slice(0, 60);
+      return { draft: d };
+    case "review":
+      return { draft: d };
+  }
+}
+
+const ERROR_STEP: Record<string, (d: Draft) => Draft> = {
+  box_incomplete: (d) => ({ ...d, boxConfirmed: false, boxSnapshot: null }),
+  missing_mofongo_protein: (d) => ({ ...d, mofongoProtein: null }),
+  invalid_window: (d) => ({ ...d, window: null }),
+  missing_address: (d) => ({ ...d, address: null }),
+  missing_contact: (d) => ({ ...d, name: null, phone: null }),
+};
+
+/* ------------------------------------------------------------------ */
+/* Informational replies (outside an active intake)                    */
+/* ------------------------------------------------------------------ */
+
+function startAction(locale: Locale, path: OrderType): ChatAction {
+  const labels: Record<OrderType, [string, string]> = {
+    weekly_prep: ["Start my weekly box", "Armar mi caja semanal"],
+    special_order: ["Start a special order", "Hacer una orden especial"],
+    catering: ["Start a catering quote", "Pedir cotización de catering"],
+  };
+  return { label: L(locale, ...labels[path]), type: "start", path };
+}
+
+function infoReply(
+  intent: "soups" | "mofongo" | "delivery" | null,
   locale: Locale
 ): { text: string; actions?: ChatAction[] } {
-  const q = rawInput.toLowerCase();
-
-  // Path 3: Catering & Office Lunches (Arlington/DFW offices, clinics, dealerships, events)
-  if (
-    q.includes("catering") ||
-    q.includes("office") ||
-    q.includes("oficina") ||
-    q.includes("clinic") ||
-    q.includes("clínica") ||
-    q.includes("dealership") ||
-    q.includes("concesionario") ||
-    q.includes("event") ||
-    q.includes("evento") ||
-    q.includes("guest") ||
-    q.includes("persona")
-  ) {
+  if (intent === "soups") {
     return {
-      text:
-        locale === "es"
-          ? `¡Con gusto preparamos tu catering en Arlington y DFW! Atendemos oficinas, clínicas, concesionarios y eventos familiares con bandejas caseras de Pechuga Rellena, Carne Frita, Volcán Mofongo, Arroz Mamposteao y más.\n\nPara cotizarte al instante, compárteme:\n• Número de personas y fecha\n• Dirección de entrega en Arlington/DFW\n• Alergias o preferencias de proteína\nTambién puedes llamarnos o textearnos al ${BRAND_CONTACT.phone}.`
-          : `We'd love to cater your Arlington or DFW event! We serve local offices, medical clinics, auto dealerships, and family celebrations with fresh homemade trays (Pechuga Rellena, Carne Frita, Volcan Mofongo, Mamposteao Rice & more).\n\nTo put together your quote, reply with:\n• Headcount & event date\n• Delivery address in Arlington/DFW\n• Any allergies or protein preferences\nYou can also reach us directly at ${BRAND_CONTACT.phone} or ${BRAND_CONTACT.email}.`,
+      text: L(
+        locale,
+        "Our soups are made from scratch every week:\n• Mondongo\n• Sopa de pollo\n• Sopa de res\n\nThey go out as a special order, on their own or with your weekly box.",
+        "Las sopas se hacen desde cero cada semana:\n• Mondongo\n• Sopa de pollo\n• Sopa de res\n\nSalen como orden especial, solas o junto a tu caja semanal."
+      ),
+      actions: [startAction(locale, "special_order"), startAction(locale, "weekly_prep")],
+    };
+  }
+  if (intent === "mofongo") {
+    return {
+      text: L(
+        locale,
+        "The Volcan Mofongo is Chef's signature: garlicky mashed green plantain built up like a volcano and filled with your choice of beef, chicken or seafood in homemade criollo sauce. You pick the protein when you check out.",
+        "El Volcán Mofongo es el especial del Chef: mofongo de plátano verde con ajo, armado como un volcán y relleno de res, pollo o mariscos en salsa criolla casera. Escoges la proteína al finalizar tu orden."
+      ),
       actions: [
-        {
-          label:
-            locale === "es"
-              ? "Probar Caja de 5 (Degustación)"
-              : "Try a 5-Plate Tasting Box",
-          type: "autofill-tier",
-          tierSize: 5,
-        },
-        {
-          label:
-            locale === "es"
-              ? "Ver horarios y tarifa de entrega"
-              : "Check Monday delivery & fee",
-          type: "follow-up",
-          prompt:
-            locale === "es"
-              ? "Entrega del lunes y tarifa"
-              : "Monday delivery & fee",
-        },
+        { label: L(locale, "+ Add Volcan Mofongo", "+ Agregar Volcán Mofongo"), type: "add-plate", plateId: "volcan-mofongo" },
+        startAction(locale, "weekly_prep"),
       ],
     };
   }
-
-  // Puerto Rican Soups
-  if (
-    q.includes("soup") ||
-    q.includes("sopa") ||
-    q.includes("mondongo") ||
-    q.includes("caldo")
-  ) {
+  if (intent === "delivery") {
     return {
-      text:
-        locale === "es"
-          ? "¡Nuestras Sopas Puertorriqueñas hechas en casa son favoritas cada semana! Tenemos:\n• Mondongo\n• Sopa de Pollo\n• Sopa de Res\n\nTodas cocinadas desde cero sin conservantes ni sabores artificiales. Dime cuántas sopas quieres agregar, cualquier alergia/modificación, tu dirección en Arlington/DFW y tu ventana de entrega de 4 horas para el lunes."
-          : "Our homemade Puerto Rican Soups are available every week alongside our rotating menu:\n• Mondongo\n• Chicken Soup\n• Beef Soup\n\nAll simmered from scratch with zero preservatives or artificial flavors. Tell me which soup(s) you'd like, any allergies or modifications, your Arlington/DFW address, and your preferred Monday 4-hour delivery window!",
-      actions: [
-        {
-          label:
-            locale === "es"
-              ? "Agregar Pechuga Rellena"
-              : "Add Pechuga Rellena",
-          type: "add-plate",
-          plateId: "pechuga-rellena",
-        },
-        {
-          label:
-            locale === "es"
-              ? "Agregar Volcán Mofongo"
-              : "Add Volcan Mofongo",
-          type: "add-plate",
-          plateId: "volcan-mofongo",
-        },
-      ],
+      text: L(
+        locale,
+        `How the week works:\n• Order by Friday 8 PM\n• We cook Saturday & Sunday\n• Delivered Monday in your window: ${WINDOWS.join(", ")}\n• Arlington & DFW, small local delivery fee\n\nNo subscription — order the weeks you want.`,
+        `Así funciona la semana:\n• Ordena antes del viernes 8 PM\n• Cocinamos sábado y domingo\n• Entregamos el lunes en tu ventana: ${WINDOWS.join(", ")}\n• Arlington y DFW, con una tarifa local pequeña\n\nSin suscripción — ordenas las semanas que quieras.`
+      ),
+      actions: [startAction(locale, "weekly_prep")],
     };
   }
-
-  // Path 2: Custom / Special Meal Prep Orders (mid-week, custom macros, allergies)
-  if (
-    q.includes("custom") ||
-    q.includes("special") ||
-    q.includes("especial") ||
-    q.includes("personaliz") ||
-    q.includes("macro") ||
-    q.includes("mid-week") ||
-    q.includes("mitad") ||
-    q.includes("allerg") ||
-    q.includes("alerg") ||
-    q.includes("mod")
-  ) {
-    return {
-      text:
-        locale === "es"
-          ? "¡Claro! Hacemos Órdenes de Meal Prep Personalizadas y Especiales (entregas entre semana, macros a tu medida, sustituciones o sopas puertorriqueñas).\n\nPara preparar tu orden a la medida, dime:\n1) Tus proteínas favoritas o metas de macros\n2) Alergias o modificaciones (ej. proteína del Volcán Mofongo: Res, Pollo o Mariscos)\n3) Dirección en Arlington/DFW y ventana de entrega de 4 horas (aplica tarifa local de entrega)."
-          : "Yes! We offer Custom & Special Meal Prep Orders—including mid-week drops, custom macros, allergy-friendly swaps, and Puerto Rican soups.\n\nTo customize your order, reply with:\n1) Target meals/macros or favorite proteins\n2) Custom mods or allergies (e.g., Volcan Mofongo choice: Beef, Chicken, or Seafood)\n3) Your Arlington/DFW delivery address & preferred 4-hour delivery window (flat local delivery fee applies).",
-      actions: [
-        {
-          label:
-            locale === "es"
-              ? "Cargar Caja de 10 Platos"
-              : "Load 10-Meal Box",
-          type: "autofill-tier",
-          tierSize: 10,
-        },
-        {
-          label:
-            locale === "es"
-              ? "Agregar Volcán Mofongo"
-              : "Add Volcan Mofongo",
-          type: "add-plate",
-          plateId: "volcan-mofongo",
-        },
-      ],
-    };
-  }
-
-  // Volcan Mofongo protein choice
-  if (q.includes("mofongo") || q.includes("volcan") || q.includes("volcán")) {
-    return {
-      text:
-        locale === "es"
-          ? "Nuestro Volcán Mofongo viene con tu elección de proteína: Res, Pollo o Mariscos, bañado en salsa criolla hecha en casa. ¿Cuál proteína prefieres? Indícame también si tienes alergias (como mariscos) y tu ventana de entrega de 4 horas el lunes."
-          : "Our signature Volcan Mofongo comes with your choice of Beef, Chicken, or Seafood in homemade criollo sauce. Which protein would you like? Let me know any allergies (like shellfish) plus your Arlington/DFW address and Monday 4-hour delivery window.",
-      actions: [
-        {
-          label:
-            locale === "es"
-              ? "+ Volcán Mofongo a mi caja"
-              : "+ Add Volcan Mofongo to Box",
-          type: "add-plate",
-          plateId: "volcan-mofongo",
-        },
-      ],
-    };
-  }
-
-  // Monday delivery window, cutoff, and delivery fee
-  if (
-    q.includes("deliver") ||
-    q.includes("monday") ||
-    q.includes("lunes") ||
-    q.includes("entreg") ||
-    q.includes("fee") ||
-    q.includes("tarifa") ||
-    q.includes("window") ||
-    q.includes("ventana") ||
-    q.includes("cutoff") ||
-    q.includes("viernes") ||
-    q.includes("friday")
-  ) {
-    return {
-      text:
-        locale === "es"
-          ? "Así funciona nuestra entrega en Arlington, TX y DFW (sin contratos ni suscripciones):\n• Cierre de pedidos semanales: Viernes 8:00 PM\n• Cocina fresca: Sábado y Domingo en nuestra cocina familiar de Arlington\n• Entrega: Lunes en tu ventana de 4 horas elegida (9 AM–1 PM, 1 PM–5 PM o 4 PM–8 PM)\n• Aplica tarifa local de envío según tu código postal en Arlington/DFW.\n\nCompárteme tu dirección y cualquier alergia/modificación para confirmar tu cupo del lunes."
-          : "Here is our Arlington, TX & DFW delivery schedule (no contracts, no subscriptions):\n• Weekly Order Cutoff: Friday at 8:00 PM\n• Cooked Fresh: Saturday & Sunday from scratch\n• Monday Delivery: Pick your preferred 4-hour window (9 AM–1 PM, 1 PM–5 PM, or 4 PM–8 PM)\n• A local delivery fee applies based on your Arlington/DFW zip code.\n\nShare your delivery address, preferred Monday 4-hour window, and any allergies or custom mods to lock in your box!",
-      actions: [
-        {
-          label:
-            locale === "es"
-              ? "Llenar Caja de 5 (Los 5 Platos)"
-              : "Fill 5-Meal Box (All 5 Plates)",
-          type: "autofill-tier",
-          tierSize: 5,
-        },
-        {
-          label:
-            locale === "es"
-              ? "Llenar Caja de 10 (Ahorra 7%)"
-              : "Fill 10-Meal Box (Save 7%)",
-          type: "autofill-tier",
-          tierSize: 10,
-        },
-      ],
-    };
-  }
-
-  // Path 1: Weekly 5-Plate Meal Prep / Box building
-  if (
-    q.includes("weekly") ||
-    q.includes("semanal") ||
-    q.includes("5") ||
-    q.includes("10") ||
-    q.includes("15") ||
-    q.includes("box") ||
-    q.includes("caja") ||
-    q.includes("menu") ||
-    q.includes("menú") ||
-    q.includes("plate") ||
-    q.includes("plato")
-  ) {
-    const requestedSize: BoxTierSize = q.includes("15")
-      ? 15
-      : q.includes("10")
-        ? 10
-        : 5;
-    return {
-      text:
-        locale === "es"
-          ? `Este es nuestro Menú Semanal Puertorriqueño de 5 Platos (sin contratos):\n1. Pechuga Rellena — Arroz Mamposteao, Ensalada de Coditos y Vegetales\n2. Carne Frita — Arroz, Habichuelas y Vegetales\n3. Volcán Mofongo — Res, Pollo o Mariscos\n4. Pasta Chicken Alfredo — Queso y Vegetales Frescos\n5. Espagueti Criollo — Albóndigas Caseras y Ensalada\n\nToca abajo para llenar tu Caja de ${requestedSize} y luego indícame tu proteína del Volcán Mofongo, alergias/modificaciones, dirección y ventana de entrega de 4 horas el lunes.`
-          : `Here is this week's 5-Plate Puerto Rican Menu (no contracts, no commitments):\n1. Pechuga Rellena — Mamposteao Rice, Elbow Salad & Vegetables\n2. Carne Frita — Rice, Beans & Vegetables\n3. Volcan Mofongo — Choice of Beef, Chicken, or Seafood\n4. Chicken Alfredo Pasta — Cheese & Fresh Vegetables\n5. Spanish Spaghetti — Homemade Meatballs & Side Salad\n\nTap below to load your ${requestedSize}-Meal Box, then tell me your Volcan Mofongo protein choice, any allergies/mods, your Arlington/DFW address, and preferred Monday 4-hour delivery window!`,
-      actions: [
-        {
-          label:
-            locale === "es"
-              ? `Cargar Caja de ${requestedSize} Platos`
-              : `Load ${requestedSize}-Meal Box`,
-          type: "autofill-tier",
-          tierSize: requestedSize,
-        },
-        {
-          label:
-            locale === "es"
-              ? "+ Pechuga Rellena"
-              : "+ Pechuga Rellena",
-          type: "add-plate",
-          plateId: "pechuga-rellena",
-        },
-        {
-          label:
-            locale === "es"
-              ? "+ Volcán Mofongo"
-              : "+ Volcan Mofongo",
-          type: "add-plate",
-          plateId: "volcan-mofongo",
-        },
-      ],
-    };
-  }
-
-  // Fallback friendly response capturing order info
   return {
-    text:
-      locale === "es"
-        ? `¡Gracias por escribir a The Chef By The Cooper! Para ayudarte más rápido con tu pedido en Arlington/DFW, dime si buscas:\n• Meal Prep Semanal (5, 10 o 15 platos · entrega el lunes)\n• Orden Personalizada / Sopas (Mondongo, Pollo o Res)\n• Catering para oficina, clínica, concesionario o evento\n\nRecuerda incluir modificaciones/alergias, dirección de entrega y tu ventana de 4 horas el lunes. También nos encuentras en ${BRAND_CONTACT.phone}.`
-        : `Thanks for messaging The Chef By The Cooper! Let me know which order path you'd like:\n• Weekly 5-Plate Meal Prep (5, 10, or 15 meals · Monday delivery)\n• Custom / Special Meal Prep & Puerto Rican Soups (Mondongo, Chicken, Beef)\n• Catering & Office Lunches (Arlington/DFW)\n\nShare any allergies/modifications, your delivery address, and your preferred Monday 4-hour delivery window (delivery fee applies), or call/text ${BRAND_CONTACT.phone}.`,
+    text: L(
+      locale,
+      `I can get you set up three ways — pick one, or call/text us at ${BRAND_CONTACT.phone}.`,
+      `Te ayudo de tres maneras — escoge una, o llámanos/textéanos al ${BRAND_CONTACT.phone}.`
+    ),
     actions: [
-      {
-        label:
-          locale === "es"
-            ? "Ver Menú Semanal (5 Platos)"
-            : "Load Weekly 5-Meal Box",
-        type: "autofill-tier",
-        tierSize: 5,
-      },
-      {
-        label:
-          locale === "es"
-            ? "Sopas Puertorriqueñas"
-            : "Puerto Rican Soups",
-        type: "follow-up",
-        prompt:
-          locale === "es"
-            ? "Sopas Puertorriqueñas"
-            : "Puerto Rican Soups",
-      },
+      startAction(locale, "weekly_prep"),
+      startAction(locale, "special_order"),
+      startAction(locale, "catering"),
     ],
   };
 }
+
+const INTRO: Record<OrderType, [string, string]> = {
+  weekly_prep: [
+    "Let's build your weekly box. I'll ask a few quick things so the kitchen gets it right.",
+    "Vamos a armar tu caja semanal. Te hago unas preguntitas para que la cocina lo haga perfecto.",
+  ],
+  special_order: [
+    "Special orders are what we love. A few quick questions and Chef will confirm price and timing by text.",
+    "Las órdenes especiales son lo nuestro. Unas preguntitas y el Chef te confirma precio y entrega por texto.",
+  ],
+  catering: [
+    "Let's get your catering quote going. A few details and Chef will text you a quote.",
+    "Vamos con tu cotización de catering. Unos detalles y el Chef te manda la cotización por texto.",
+  ],
+};
+
+/* ------------------------------------------------------------------ */
+/* Component                                                           */
+/* ------------------------------------------------------------------ */
 
 export function BilingualAIChatDrawer({
   open,
@@ -317,6 +676,9 @@ export function BilingualAIChatDrawer({
   onConsumePendingPrompt,
   onAddPlate,
   onApplyPresetBox,
+  onSetBox,
+  boxItems,
+  tierSize,
 }: BilingualAIChatDrawerProps) {
   const prefersReduced = useReducedMotion();
   const t = COPY[locale].chat;
@@ -324,15 +686,50 @@ export function BilingualAIChatDrawer({
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      sender: "ai",
-      text: COPY[locale].chat.greeting,
-    },
+    { id: "welcome", sender: "ai", text: COPY[locale].chat.greeting },
   ]);
+  const [intake, setIntake] = useState<Intake | null>(null);
 
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
+  const submittingRef = useRef(false);
+  // Latest box/intake for handlers that run after async parent updates.
+  const boxRef = useRef(boxItems);
+  const tierRef = useRef(tierSize);
+  const intakeRef = useRef(intake);
+  boxRef.current = boxItems;
+  tierRef.current = tierSize;
+
+  function setIntakeSync(next: Intake | null) {
+    intakeRef.current = next;
+    setIntake(next);
+  }
+
+  // Capture ?src= / UTM on first load; handle Square redirect back.
+  useEffect(() => {
+    captureAttribution();
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("paid") === "1") {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: "paid",
+          sender: "ai",
+          text: L(
+            locale,
+            "¡Gracias! Your payment went through and your box is on the list for Monday. Chef will text you the day before with your delivery window.",
+            "¡Gracias! Tu pago se procesó y tu caja está en la lista del lunes. El Chef te textea el día antes con tu ventana de entrega."
+          ),
+        },
+      ]);
+      onOpenChange(true);
+      params.delete("paid");
+      params.delete("ref");
+      const qs = params.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Sync welcome greeting if conversation hasn't started yet and locale switches
   useEffect(() => {
@@ -366,35 +763,156 @@ export function BilingualAIChatDrawer({
     };
   }, []);
 
+  function pushAi(text: string, actions?: ChatAction[], delayed = true) {
+    const add = () =>
+      setMessages((prev) => [
+        ...prev,
+        { id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sender: "ai", text, actions },
+      ]);
+    if (!delayed) {
+      add();
+      return;
+    }
+    setIsTyping(true);
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      add();
+      setIsTyping(false);
+    }, prefersReduced ? 120 : 520);
+  }
+
+  function pushUser(text: string) {
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sender: "user", text },
+    ]);
+  }
+
+  /** Move the intake to its next unanswered step and ask it. */
+  function advance(next: Intake, liveBox = boxRef.current, lead?: string) {
+    const step = nextStep(next.path, next.draft, liveBox);
+    const moved = { ...next, step };
+    setIntakeSync(moved);
+    const q = questionFor(step, moved, locale, liveBox, tierRef.current);
+    pushAi(lead ? `${lead}\n\n${q.text}` : q.text, q.actions);
+  }
+
+  function startIntake(path: OrderType, prefill: Partial<Draft> = {}) {
+    const fresh: Intake = { path, step: "box", draft: { ...EMPTY_DRAFT, ...prefill } };
+    advance(fresh, boxRef.current, L(locale, ...INTRO[path]));
+  }
+
   function sendUserMessage(text: string) {
     const trimmed = text.trim();
     if (!trimmed) return;
-
-    const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
-      sender: "user",
-      text: trimmed,
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
+    pushUser(trimmed);
     setInput("");
-    setIsTyping(true);
+    const q = trimmed.toLowerCase();
+    const current = intakeRef.current;
 
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    const delay = prefersReduced ? 120 : 620;
-    timerRef.current = window.setTimeout(() => {
-      const reply = buildConciergeReply(trimmed, locale);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          sender: "ai",
-          text: reply.text,
-          actions: reply.actions,
-        },
-      ]);
+    if (current) {
+      if (isCancel(q)) {
+        setIntakeSync(null);
+        const r = infoReply(null, locale);
+        pushAi(L(locale, "No problem, we can start fresh.", "Tranquilo, empezamos de nuevo.") + "\n\n" + r.text, r.actions);
+        return;
+      }
+      if (current.step === "review") {
+        if (isYes(q)) {
+          void submitOrder();
+          return;
+        }
+        pushAi(
+          L(locale, "Want to send it as is, or start over?", "¿Lo envío así, o empezamos de nuevo?"),
+          questionFor("review", current, locale, boxRef.current, tierRef.current).actions
+        );
+        return;
+      }
+      if (current.step === "box" && boxCount(boxRef.current) !== tierRef.current) {
+        // "Looks good" on an incomplete box: re-show the fill / pick options.
+        const q2 = questionFor("box", current, locale, boxRef.current, tierRef.current);
+        pushAi(q2.text, q2.actions);
+        return;
+      }
+      const { draft, retry } = applyAnswer(current, trimmed, locale);
+      if (retry) {
+        setIntakeSync({ ...current, draft });
+        pushAi(retry, questionFor(current.step, current, locale, boxRef.current, tierRef.current).actions);
+        return;
+      }
+      advance({ ...current, draft });
+      return;
+    }
+
+    const intent = detectIntent(q);
+    if (intent === "weekly_prep" || intent === "special_order" || intent === "catering") {
+      const prefill: Partial<Draft> = {};
+      const w = WINDOWS.find((win) => trimmed.includes(win));
+      if (w) prefill.window = w;
+      startIntake(intent, prefill);
+      return;
+    }
+    const r = infoReply(intent, locale);
+    pushAi(r.text, r.actions);
+  }
+
+  async function submitOrder() {
+    const current = intakeRef.current;
+    if (!current || submittingRef.current) return;
+    submittingRef.current = true;
+    const payload = buildPayload(current, locale, boxRef.current, tierRef.current);
+    const summary = kitchenSummary(payload);
+    const endpoint = current.path === "weekly_prep" ? "/api/checkout" : "/api/orders";
+    setIsTyping(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => ({}))) as { url?: string | null; ref?: string; error?: string };
       setIsTyping(false);
-    }, delay);
+
+      if (res.ok && json.url) {
+        pushAi(L(locale, "Taking you to Square to pay securely…", "Te llevo a Square para pagar seguro…"), undefined, false);
+        window.location.assign(json.url);
+        return;
+      }
+      if (res.ok) {
+        setIntakeSync(null);
+        pushAi(
+          current.path === "weekly_prep"
+            ? L(locale, "¡Listo! Your box is on the list. Chef will text you a payment link and confirm your Monday window.", "¡Listo! Tu caja está en la lista. El Chef te textea el enlace de pago y confirma tu ventana del lunes.")
+            : L(locale, "¡Recibido! Chef will text you soon to confirm the details and price. ¡Gracias por confiar en nosotros!", "¡Recibido! El Chef te textea pronto para confirmar detalles y precio. ¡Gracias por confiar en nosotros!"),
+          undefined,
+          false
+        );
+        return;
+      }
+      const reset = json.error ? ERROR_STEP[json.error] : undefined;
+      if (res.status === 400 && reset) {
+        advance(
+          { ...current, draft: reset(current.draft) },
+          boxRef.current,
+          L(locale, "One thing to fix first:", "Hay que arreglar algo primero:")
+        );
+        return;
+      }
+      throw new Error(json.error ?? `http_${res.status}`);
+    } catch {
+      setIsTyping(false);
+      pushAi(
+        L(
+          locale,
+          "Online ordering is having a moment. Send this straight to the kitchen and Chef will take it from there — nothing is lost:",
+          "El sistema está fallando ahorita. Envía esto directo a la cocina y el Chef se encarga — no se pierde nada:"
+        ),
+        textKitchenActions(locale, summary),
+        false
+      );
+    } finally {
+      submittingRef.current = false;
+    }
   }
 
   // Trigger pending prompt from outside CTAs
@@ -407,40 +925,72 @@ export function BilingualAIChatDrawer({
   }, [open, pendingPrompt]);
 
   function handleActionClick(action: ChatAction) {
-    if (action.type === "follow-up" && action.prompt) {
-      sendUserMessage(action.prompt);
-      return;
-    }
-
-    if (action.type === "add-plate" && action.plateId) {
-      onAddPlate(action.plateId);
-      const plate = WEEKLY_MENU.find((p) => p.id === action.plateId);
-      const isMofongo = action.plateId === "volcan-mofongo";
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `confirm-${Date.now()}`,
-          sender: "ai",
-          text:
-            locale === "es"
-              ? `¡Agregado! Sumé ${plate?.es.name ?? "el plato"} a tu caja semanal.${isMofongo ? " ¿Qué proteína prefieres para el Volcán Mofongo (Res, Pollo o Mariscos)?" : ""} Cuando estés listo, dime cualquier alergia/modificación, tu dirección y tu ventana de 4 horas para el lunes.`
-              : `Added! Dropped ${plate?.en.name ?? "that plate"} into your weekly meal box.${isMofongo ? " Which protein would you like for your Volcan Mofongo (Beef, Chicken, or Seafood)?" : ""} Whenever you're ready, share any allergies/mods, your delivery address, and your Monday 4-hour delivery window.`,
-        },
-      ]);
-    } else if (action.type === "autofill-tier" && action.tierSize) {
-      const allIds = WEEKLY_MENU.map((p) => p.id);
-      onApplyPresetBox(action.tierSize, allIds);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `preset-${Date.now()}`,
-          sender: "ai",
-          text:
-            locale === "es"
-              ? `¡Tu Caja de ${action.tierSize} está llena con los 5 platos de The Chef By The Cooper! Para finalizar tu entrega del lunes, indícame:\n• Proteína del Volcán Mofongo (Res, Pollo o Mariscos)\n• Alergias o modificaciones\n• Dirección en Arlington/DFW y ventana de 4 horas el lunes (aplica tarifa local de envío).`
-              : `Your ${action.tierSize}-Meal Box is loaded with all 5 plates from The Chef By The Cooper! To finalize Monday delivery, share:\n• Volcan Mofongo choice (Beef, Chicken, or Seafood)\n• Any allergies or custom mods\n• Arlington/DFW delivery address & preferred Monday 4-hour delivery window (local delivery fee applies).`,
-        },
-      ]);
+    const current = intakeRef.current;
+    switch (action.type) {
+      case "follow-up":
+      case "answer":
+        if (action.prompt) sendUserMessage(action.prompt);
+        return;
+      case "start":
+        if (action.path) {
+          pushUser(action.label);
+          startIntake(action.path);
+        }
+        return;
+      case "restart": {
+        pushUser(action.label);
+        setIntakeSync(null);
+        const r = infoReply(null, locale);
+        pushAi(r.text, r.actions);
+        return;
+      }
+      case "submit":
+        pushUser(action.label);
+        void submitOrder();
+        return;
+      case "fill-box": {
+        const filled = fillRemaining(boxRef.current, tierRef.current);
+        onSetBox(tierRef.current, filled);
+        boxRef.current = filled;
+        pushUser(action.label);
+        if (current) {
+          advance(
+            { ...current, draft: { ...current.draft, boxConfirmed: true, boxSnapshot: filled } },
+            filled,
+            L(locale, `Done — your box:\n${boxLines(filled, locale)}`, `Listo — tu caja:\n${boxLines(filled, locale)}`)
+          );
+        }
+        return;
+      }
+      case "pick-myself":
+        onOpenChange(false);
+        window.setTimeout(() => document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" }), 250);
+        pushAi(
+          L(locale, "Go ahead and pick your plates — when you come back, tap “Looks good” and we'll keep going.", "Dale, escoge tus platos — cuando regreses, toca “Así está perfecto” y seguimos."),
+          [{ label: L(locale, "Looks good", "Así está perfecto"), type: "answer", prompt: L(locale, "Looks good", "Sí, perfecto") }],
+          false
+        );
+        return;
+      case "add-plate":
+        if (!action.plateId) return;
+        onAddPlate(action.plateId);
+        pushAi(
+          L(locale, `Added ${plateName(action.plateId, "en")} to your box.`, `Agregué ${plateName(action.plateId, "es")} a tu caja.`),
+          current ? undefined : [startAction(locale, "weekly_prep")],
+          false
+        );
+        return;
+      case "autofill-tier":
+        if (!action.tierSize) return;
+        onApplyPresetBox(action.tierSize, WEEKLY_MENU.map((p) => p.id));
+        pushAi(
+          L(locale, `Your ${action.tierSize}-meal box is loaded with this week's plates.`, `Tu caja de ${action.tierSize} está cargada con los platos de esta semana.`),
+          current ? undefined : [startAction(locale, "weekly_prep")],
+          false
+        );
+        return;
+      case "link":
+        return;
     }
   }
 
@@ -590,17 +1140,30 @@ export function BilingualAIChatDrawer({
 
                     {msg.actions && msg.actions.length > 0 && (
                       <div className="mt-2 flex max-w-[92%] flex-wrap gap-1.5">
-                        {msg.actions.map((action) => (
-                          <button
-                            key={action.label}
-                            type="button"
-                            onClick={() => handleActionClick(action)}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#C84B31]/40 bg-[#C84B31]/10 px-3 py-1.5 text-xs font-bold text-[#C84B31] transition hover:bg-[#C84B31] hover:text-[#FAF6F0]"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                            {action.label}
-                          </button>
-                        ))}
+                        {msg.actions.map((action) =>
+                          action.type === "link" && action.href ? (
+                            <a
+                              key={action.label}
+                              href={action.href}
+                              target={action.href.startsWith("http") ? "_blank" : undefined}
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-full border border-[#1C1917]/20 bg-[#FAF6F0] px-3 py-1.5 text-xs font-bold text-[#1C1917] transition hover:border-[#C84B31] hover:text-[#C84B31]"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                              {action.label}
+                            </a>
+                          ) : (
+                            <button
+                              key={action.label}
+                              type="button"
+                              onClick={() => handleActionClick(action)}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#C84B31]/40 bg-[#C84B31]/10 px-3 py-1.5 text-xs font-bold text-[#C84B31] transition hover:bg-[#C84B31] hover:text-[#FAF6F0]"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              {action.label}
+                            </button>
+                          )
+                        )}
                       </div>
                     )}
                   </m.div>
@@ -649,12 +1212,24 @@ export function BilingualAIChatDrawer({
                 <div className="flex flex-wrap gap-1.5">
                   {t.chips.map((chip) => (
                     <button
-                      key={chip}
+                      key={chip.label}
                       type="button"
-                      onClick={() => sendUserMessage(chip)}
+                      onClick={() => {
+                        if (
+                          chip.intent === "weekly_prep" ||
+                          chip.intent === "special_order" ||
+                          chip.intent === "catering"
+                        ) {
+                          pushUser(chip.label);
+                          setIntakeSync(null);
+                          startIntake(chip.intent);
+                        } else {
+                          sendUserMessage(chip.label);
+                        }
+                      }}
                       className="rounded-full border border-[#1C1917]/15 bg-[#FAF6F0] px-3 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#C84B31] hover:bg-[#C84B31] hover:text-[#FAF6F0] active:scale-[0.97]"
                     >
-                      {chip}
+                      {chip.label}
                     </button>
                   ))}
                 </div>

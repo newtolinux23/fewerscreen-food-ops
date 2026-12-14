@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fewerscreen-food-ops",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "preview_urls": false,
+  // Custom domains are attached only after DNS approval (see CLAUDE.md "Domains").
+  // "routes": [
+  //   { "pattern": "thechefbythecooper.com", "custom_domain": true },
+  //   { "pattern": "www.thechefbythecooper.com", "custom_domain": true },
+  //   { "pattern": "cooper.fewerscreen.com", "custom_domain": true }
+  // ],
+  "vars": {
+    "NEXT_PUBLIC_SITE_URL": "https://thechefbythecooper.com",
+    "SQUARE_ENVIRONMENT": "sandbox"
+    // SQUARE_LOCATION_ID: set per environment (var).
+    // Secrets (wrangler secret put): SQUARE_ACCESS_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+  }
+}

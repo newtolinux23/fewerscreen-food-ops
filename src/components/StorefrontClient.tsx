@@ -32,16 +32,13 @@ import {
   type BoxTierSize,
   type Locale,
 } from "@/data/storefront";
+import { TENANT } from "@/lib/tenant";
 
 interface StorefrontClientProps {
   hasHeroVideo?: boolean;
 }
 
-const MONDAY_WINDOWS = [
-  "9:00 AM – 1:00 PM",
-  "1:00 PM – 5:00 PM",
-  "4:00 PM – 8:00 PM",
-] as const;
+const MONDAY_WINDOWS = TENANT.ordering.deliveryWindows;
 
 export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps) {
   const prefersReduced = useReducedMotion();
@@ -100,6 +97,11 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
     for (const id of plateIds) {
       counts[id] = qtyEach;
     }
+    setBoxItems(counts);
+  }
+
+  function handleSetBox(size: BoxTierSize, counts: Record<string, number>) {
+    setTierSize(size);
     setBoxItems(counts);
   }
 
@@ -407,6 +409,9 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
         onConsumePendingPrompt={() => setPendingChatPrompt(null)}
         onAddPlate={handleAddPlate}
         onApplyPresetBox={handleApplyPresetBox}
+        onSetBox={handleSetBox}
+        boxItems={boxItems}
+        tierSize={tierSize}
       />
 
       {/* Monday Delivery Reservation Preview Modal */}
@@ -526,15 +531,15 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                     setCheckoutOpen(false);
                     handleOpenChatWithPrompt(
                       locale === "es"
-                        ? `Quiero confirmar mi ${activeTier.es.label} para entrega el lunes (${selectedWindow}).`
-                        : `I'd like to confirm my ${activeTier.en.label} for Monday delivery (${selectedWindow}) and share my address & Volcan Mofongo protein choice.`
+                        ? `Quiero confirmar mi ${activeTier.es.label} · ${selectedWindow}`
+                        : `Confirm my ${activeTier.en.label} · ${selectedWindow}`
                     );
                   }}
                   className="w-full rounded-2xl bg-[#C84B31] py-3 text-sm font-bold text-[#FAF6F0] shadow-md transition hover:bg-[#A63B24]"
                 >
                   {locale === "es"
-                    ? "Confirmar dirección y modificaciones en Chat IA"
-                    : "Finalize Address & Mods in AI Assistant"}
+                    ? "Continuar: dirección y detalles"
+                    : "Continue: Address & Details"}
                 </button>
                 <button
                   type="button"

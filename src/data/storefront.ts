@@ -1,4 +1,17 @@
+import { TENANT } from "@/lib/tenant";
+
 export type Locale = "en" | "es";
+
+/** What a quick-reply chip in the chat does. Order paths start a guided intake. */
+export type ChatIntent =
+  | "weekly_prep"
+  | "special_order"
+  | "catering"
+  | "soups"
+  | "delivery";
+
+const pricePerMeal = (size: number) =>
+  (TENANT.boxTiers.find((t) => t.size === size)?.pricePerMealCents ?? 0) / 100;
 
 export type BoxTierSize = 5 | 10 | 15;
 
@@ -54,20 +67,20 @@ export interface BoxTier {
 }
 
 export const BRAND_CONTACT = {
-  name: "The Chef By The Cooper",
-  domain: "thechefbythecooper.com",
-  email: "info@thechefbythecooper.com",
-  phone: "(787) 639-5503",
-  phoneHref: "tel:+17876395503",
-  instagram: "@thechefbythecooper",
-  instagramHref: "https://instagram.com/thechefbythecooper",
-  location: "Arlington, TX & DFW",
+  name: TENANT.name,
+  domain: TENANT.domains.storefront[0],
+  email: TENANT.contact.email,
+  phone: TENANT.contact.phone,
+  phoneHref: `tel:${TENANT.contact.phoneE164}`,
+  instagram: TENANT.contact.instagram,
+  instagramHref: TENANT.contact.instagramUrl,
+  location: TENANT.contact.serviceArea,
 } as const;
 
 export const BOX_TIERS: BoxTier[] = [
   {
     size: 5,
-    pricePerMeal: 14.5,
+    pricePerMeal: pricePerMeal(5),
     savingsPercent: 0,
     freeDelivery: false,
     en: {
@@ -83,7 +96,7 @@ export const BOX_TIERS: BoxTier[] = [
   },
   {
     size: 10,
-    pricePerMeal: 13.5,
+    pricePerMeal: pricePerMeal(10),
     savingsPercent: 7,
     freeDelivery: false,
     popular: true,
@@ -100,7 +113,7 @@ export const BOX_TIERS: BoxTier[] = [
   },
   {
     size: 15,
-    pricePerMeal: 12.5,
+    pricePerMeal: pricePerMeal(15),
     savingsPercent: 14,
     freeDelivery: false,
     en: {
@@ -275,16 +288,16 @@ export const COPY = {
       headlineTop: "Authentic Puerto Rican Meal Prep,",
       headlineAccent: "Delivered Fresh.",
       subhead:
-        "Five rotating home-cooked Boricua dishes. Order by Friday 8 PM, cooked fresh Saturday & Sunday, and delivered to your door Monday across Arlington & DFW. No contracts. No commitments.",
+        "Five Boricua plates that change every week, cooked from scratch with our own sofrito. Order by Friday 8 PM, we cook all weekend, and it's at your door Monday anywhere in Arlington & DFW. No contracts, no subscriptions — just food that tastes like home.",
       primaryCta: "Build My Weekly Box",
-      secondaryCta: "Ask the Ordering Assistant",
+      secondaryCta: "Order by Chat",
       trustBadges: [
         "No Contracts, No Subscriptions",
         "Homemade Boricua Flavor",
         "Monday 4-Hour Delivery Window",
       ],
       cutoffLabel: "Friday 8:00 PM Order Cutoff",
-      slotsNote: "84% of this week's Monday delivery batch claimed",
+      slotsNote: "Monday spots are limited — we only cook what we can deliver fresh.",
     },
     boxPreview: {
       title: "Your Interactive Meal Box",
@@ -304,7 +317,7 @@ export const COPY = {
       eyebrow: "This Week's 5-Plate Puerto Rican Menu",
       title: "Cooked Fresh. Rotated Weekly.",
       subtitle:
-        "Hover any plate to inspect portions & macros in 3D, or tap + to add to your 5, 10, or 15-meal box. Zero artificial flavors or preservatives.",
+        "Tap any plate to see what's on it and the macros, then hit + to add it to your 5, 10 or 15-meal box. No artificial flavors, no preservatives — same as we'd cook at home.",
       filterAll: "All 5 Plates",
       filterBoricua: "Boricua Classics",
       filterProtein: "High Protein (40g+)",
@@ -317,7 +330,7 @@ export const COPY = {
       fat: "Fat",
       extrasTitle: "Also Available Every Week: Puerto Rican Soups & Custom Meal Prep",
       extrasBody:
-        "Craving homemade Mondongo, Chicken, or Beef Soup? Need custom macros, mid-week delivery, or special dietary adjustments? Our kitchen handles Weekly 5-Plate Meal Prep, Custom/Special Meal Prep Orders, and Catering.",
+        "Craving Mondongo, sopa de pollo or sopa de res? Need custom macros, a mid-week drop, or swaps for an allergy? Tell us what you need and Chef will make it work.",
       extrasSoupBtn: "Order Puerto Rican Soups",
       extrasCustomBtn: "Request Custom Meal Prep",
     },
@@ -325,7 +338,7 @@ export const COPY = {
       eyebrow: "How The Week Works",
       title: "From Our Arlington Family Kitchen to Your Table",
       subtitle:
-        "Founded in 2024 out of a family kitchen in Arlington, TX — bringing real, homemade Boricua flavor (\"This tastes like home\") with no contracts and no commitments.",
+        "We started in 2024 in our family kitchen in Arlington, cooking the food we grew up on. What customers tell us most? \"This tastes like home.\"",
       steps: [
         {
           day: "MON – FRI 8 PM",
@@ -355,7 +368,7 @@ export const COPY = {
       subtitle:
         "Feeding Arlington & DFW offices, medical clinics, auto dealerships, and family celebrations with generous trays of homemade Boricua classics made fresh with love.",
       cta: "Request Catering Quote",
-      chatCta: "Quote Instantly with AI Assistant",
+      chatCta: "Start a Quote by Chat",
       packages: [
         {
           name: "Office, Clinic & Dealership Lunches",
@@ -410,26 +423,25 @@ export const COPY = {
     },
     footer: {
       story:
-        "Founded in 2024 out of a family kitchen in Arlington, TX — bringing real, homemade Boricua flavor (\"This tastes like home\") to busy people, families, and offices across DFW without artificial flavors or preservatives.",
+        "A Puerto Rican family kitchen in Arlington, TX since 2024. We cook the way we were taught — real sofrito, no shortcuts, no preservatives — for busy people, families and offices across DFW.",
       cutoffReminder: "Weekly orders close Friday at 8:00 PM · Delivered fresh Monday across Arlington & DFW.",
       rights: "All rights reserved.",
     },
     chat: {
-      triggerLabel: "Order AI",
-      title: "The Chef By The Cooper Assistant",
-      subtitle: "Bilingual EN | ES · Weekly, Custom & Catering",
+      triggerLabel: "Order Here",
+      title: "The Chef By The Cooper",
+      subtitle: "Ordering line · EN | ES",
       greeting:
-        "¡Wepa! Welcome to The Chef By The Cooper (Arlington, TX & DFW). I can help you with:\n1) Weekly 5-Plate Meal Prep (Fri 8 PM cutoff, Monday delivery)\n2) Custom / Special Meal Prep & Puerto Rican Soups\n3) Catering & Office Lunches\nWhich path would you like to start?",
-      placeholder:
-        "Ask about plates, Volcan Mofongo protein, soups, allergies, Monday window, or catering...",
+        "¡Wepa! You've reached The Chef By The Cooper's kitchen in Arlington. What are we cooking for you?\n\n1. Weekly meal prep — 5, 10 or 15 plates, order by Friday 8 PM, delivered Monday\n2. Special order — soups, custom macros, mid-week, allergy swaps\n3. Catering — offices, clinics, dealerships, family parties\n\nTap one below or just tell me what you need.",
+      placeholder: "Ask about the menu, soups, mofongo, delivery…",
       send: "Send",
       chips: [
-        "Weekly 5-Plate Meal Prep",
-        "Custom / Special Meal Prep",
-        "Puerto Rican Soups",
-        "Catering & Office Lunches",
-        "Monday delivery & fee",
-      ],
+        { label: "Weekly meal prep", intent: "weekly_prep" },
+        { label: "Special order", intent: "special_order" },
+        { label: "Catering", intent: "catering" },
+        { label: "Puerto Rican soups", intent: "soups" },
+        { label: "Monday delivery", intent: "delivery" },
+      ] as { label: string; intent: ChatIntent }[],
     },
   },
   es: {
@@ -447,16 +459,16 @@ export const COPY = {
       headlineTop: "Meal Prep Puertorriqueño Auténtico,",
       headlineAccent: "Entregado Fresco.",
       subhead:
-        "Cinco platos boricuas rotativos hechos en casa. Ordena antes del viernes 8 PM, cocinamos fresco sábado y domingo, y entregamos a tu puerta el lunes en Arlington y DFW. Sin contratos. Sin compromisos.",
+        "Cinco platos boricuas que cambian cada semana, hechos desde cero con nuestro propio sofrito. Ordena antes del viernes 8 PM, cocinamos todo el fin de semana y el lunes te llega a la puerta en Arlington y DFW. Sin contratos, sin suscripciones — comida que sabe a casa.",
       primaryCta: "Armar Mi Caja Semanal",
-      secondaryCta: "Hablar con Asistente IA",
+      secondaryCta: "Ordena por Chat",
       trustBadges: [
         "Sin Contratos ni Suscripciones",
         "Sabor Boricua Hecho en Casa",
         "Ventana de Entrega de 4h los Lunes",
       ],
       cutoffLabel: "Cierre de Pedidos: Viernes 8:00 PM",
-      slotsNote: "84% de los cupos de entrega del lunes ya reservados",
+      slotsNote: "Los cupos del lunes son limitados — solo cocinamos lo que podemos entregar fresco.",
     },
     boxPreview: {
       title: "Tu Caja Semanal Interactiva",
@@ -476,7 +488,7 @@ export const COPY = {
       eyebrow: "Menú Semanal Puertorriqueño de 5 Platos",
       title: "Cocinado Fresco. Menú Nuevo Cada Semana.",
       subtitle:
-        "Desliza el cursor sobre cada plato para ver porciones y macros en 3D, o toca + para agregar a tu caja de 5, 10 o 15 comidas. Sin sabores artificiales ni conservantes.",
+        "Toca cualquier plato para ver qué lleva y sus macros, y dale + para agregarlo a tu caja de 5, 10 o 15. Sin sabores artificiales ni conservantes — como lo haríamos en casa.",
       filterAll: "Los 5 Platos",
       filterBoricua: "Clásicos Boricuas",
       filterProtein: "Alta Proteína (40g+)",
@@ -489,7 +501,7 @@ export const COPY = {
       fat: "Grasa",
       extrasTitle: "También Disponibles Cada Semana: Sopas Puertorriqueñas y Órdenes Especiales",
       extrasBody:
-        "¿Antojo de Mondongo, Sopa de Pollo o Sopa de Res hecha en casa? ¿Necesitas macros personalizados, entregas a mitad de semana o ajustes por alergias? Ofrecemos Meal Prep Semanal, Órdenes Personalizadas y Catering.",
+        "¿Antojo de mondongo, sopa de pollo o sopa de res? ¿Necesitas macros a la medida, entrega entre semana o cambios por alergias? Dinos qué necesitas y el Chef lo resuelve.",
       extrasSoupBtn: "Ordenar Sopas Boricuas",
       extrasCustomBtn: "Pedir Meal Prep Personalizado",
     },
@@ -497,7 +509,7 @@ export const COPY = {
       eyebrow: "Cómo Funciona La Semana",
       title: "De Nuestra Cocina Familiar en Arlington a Tu Mesa",
       subtitle:
-        "Fundado en 2024 desde una cocina familiar en Arlington, TX — llevando el auténtico sabor boricua hecho en casa (\"Esto sabe a casa\") sin contratos ni compromisos.",
+        "Empezamos en 2024 en la cocina de nuestra familia en Arlington, cocinando la comida con la que crecimos. ¿Lo que más nos dicen? \"Esto sabe a casa.\"",
       steps: [
         {
           day: "LUN – VIE 8 PM",
@@ -527,7 +539,7 @@ export const COPY = {
       subtitle:
         "Alimentamos oficinas, clínicas médicas, concesionarios de autos y celebraciones familiares en Arlington y DFW con bandejas generosas hechas en casa con amor.",
       cta: "Solicitar Cotización de Catering",
-      chatCta: "Cotizar al Instante con Asistente IA",
+      chatCta: "Cotiza por Chat",
       packages: [
         {
           name: "Almuerzos para Oficinas, Clínicas y Concesionarios",
@@ -582,27 +594,26 @@ export const COPY = {
     },
     footer: {
       story:
-        "Fundado en 2024 desde una cocina familiar en Arlington, TX — llevando el auténtico sabor boricua hecho en casa (\"Esto sabe a casa\") a personas ocupadas, familias y oficinas en DFW sin sabores artificiales ni conservantes.",
+        "Una cocina familiar puertorriqueña en Arlington, TX desde 2024. Cocinamos como nos enseñaron — sofrito de verdad, sin atajos, sin conservantes — para gente ocupada, familias y oficinas en todo DFW.",
       cutoffReminder:
         "Pedidos semanales cierran el viernes a las 8:00 PM · Entrega fresca el lunes en Arlington y DFW.",
       rights: "Todos los derechos reservados.",
     },
     chat: {
-      triggerLabel: "Ordenar IA",
-      title: "Asistente · The Chef By The Cooper",
-      subtitle: "Bilingüe EN | ES · Semanal, Especial y Catering",
+      triggerLabel: "Ordena Aquí",
+      title: "The Chef By The Cooper",
+      subtitle: "Línea de pedidos · EN | ES",
       greeting:
-        "¡Wepa! Bienvenido a The Chef By The Cooper (Arlington, TX y DFW). Te ayudo con:\n1) Meal Prep Semanal de 5 Platos (cierre viernes 8 PM, entrega lunes)\n2) Órdenes Personalizadas / Sopas Puertorriqueñas\n3) Catering y Almuerzos de Oficina\n¿Con cuál opción deseas comenzar?",
-      placeholder:
-        "Pregunta por platos, proteína del Volcán Mofongo, sopas, alergias, entrega del lunes o catering...",
+        "¡Wepa! Llegaste a la cocina de The Chef By The Cooper en Arlington. ¿Qué te cocinamos?\n\n1. Meal prep semanal — 5, 10 o 15 platos, ordena antes del viernes 8 PM y te llega el lunes\n2. Orden especial — sopas, macros a la medida, entre semana, cambios por alergias\n3. Catering — oficinas, clínicas, concesionarios, fiestas familiares\n\nToca una opción o dime qué necesitas.",
+      placeholder: "Pregunta por el menú, sopas, mofongo, entregas…",
       send: "Enviar",
       chips: [
-        "Meal Prep Semanal (5 Platos)",
-        "Orden Especial / Macros",
-        "Sopas Puertorriqueñas",
-        "Catering y Oficinas DFW",
-        "Entrega del lunes y tarifa",
-      ],
+        { label: "Meal prep semanal", intent: "weekly_prep" },
+        { label: "Orden especial", intent: "special_order" },
+        { label: "Catering", intent: "catering" },
+        { label: "Sopas boricuas", intent: "soups" },
+        { label: "Entrega del lunes", intent: "delivery" },
+      ] as { label: string; intent: ChatIntent }[],
     },
   },
 } as const;

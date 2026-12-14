@@ -1,0 +1,46 @@
+{
+  "$comment": "Tenant #1 config. Single source of truth for contact, pricing, delivery rules and domains. Copy this file to add a tenant; tenant_id must match supabase tenants.id.",
+  "id": "cooper",
+  "name": "The Chef By The Cooper",
+  "domains": {
+    "storefront": ["thechefbythecooper.com", "www.thechefbythecooper.com"],
+    "ops": "cooper.fewerscreen.com"
+  },
+  "contact": {
+    "email": "info@thechefbythecooper.com",
+    "phone": "(787) 639-5503",
+    "phoneE164": "+17876395503",
+    "instagram": "@thechefbythecooper",
+    "instagramUrl": "https://instagram.com/thechefbythecooper",
+    "serviceArea": "Arlington, TX & DFW",
+    "city": "Arlington",
+    "region": "TX",
+    "country": "US"
+  },
+  "locale": { "default": "en", "supported": ["en", "es"] },
+  "timezone": "America/Chicago",
+  "ordering": {
+    "cutoff": { "weekday": "friday", "time": "20:00" },
+    "cookDays": ["saturday", "sunday"],
+    "deliveryDay": "monday",
+    "deliveryWindows": ["9:00 AM – 1:00 PM", "1:00 PM – 5:00 PM", "4:00 PM – 8:00 PM"],
+    "deliveryFeeCents": null,
+    "currency": "USD"
+  },
+  "boxTiers": [
+    { "size": 5, "pricePerMealCents": 1450 },
+    { "size": 10, "pricePerMealCents": 1350 },
+    { "size": 15, "pricePerMealCents": 1250 }
+  ],
+  "mofongoProteins": ["beef", "chicken", "seafood"],
+  "soups": ["mondongo", "chicken", "beef"],
+  "attribution": {
+    "srcValues": ["fb", "ig", "tt", "wa", "repeat"],
+    "utmKeys": ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"],
+    "clickIdKeys": ["fbclid", "gclid", "ttclid"]
+  },
+  "media": {
+    "heroVideo": null,
+    "ogImage": "/og/cooper-og.jpg"
+  }
+}
