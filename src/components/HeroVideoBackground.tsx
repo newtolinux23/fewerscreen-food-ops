@@ -1,0 +1,170 @@
+"use client";
+
+import { m, useReducedMotion, useScroll, useTransform } from "framer-motion";
+import { Pause, Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+interface HeroVideoBackgroundProps {
+  motionLabelPause?: string;
+  motionLabelPlay?: string;
+}
+
+export function HeroVideoBackground({
+  motionLabelPause = "Pause background motion",
+  motionLabelPlay = "Play background motion",
+}: HeroVideoBackgroundProps) {
+  const prefersReduced = useReducedMotion();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoMissing, setVideoMissing] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+
+  const motionDisabled = Boolean(prefersReduced || userPaused);
+
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ["start start", "end start"],
+  });
+
+  // Gentle GPU-accelerated parallax depth on scroll
+  const mediaY = useTransform(
+    scrollYProgress,
+    [0, 1],
+    motionDisabled ? ["0%", "0%"] : ["0%", "14%"]
+  );
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || videoMissing) return;
+
+    if (motionDisabled) {
+      video.pause();
+    } else if (videoReady) {
+      video.play().catch(() => {
+        // Mobile Low Power Mode may block autoplay; poster fallback remains crisp.
+      });
+    }
+  }, [motionDisabled, videoReady, videoMissing]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="pointer-events-none absolute inset-0 overflow-hidden bg-[#1C1917]"
+    >
+      {/* Parallax media container */}
+      <m.div style={{ y: mediaY }} className="absolute -inset-6 will-change-transform">
+        {/* Layer 1: Always-ready editorial poster with Ken Burns fallback animation */}
+        <img
+          src="/images/hero-poster.jpg"
+          alt=""
+          aria-hidden="true"
+          fetchPriority="high"
+          decoding="async"
+          className={`h-full w-full object-cover object-center transition-opacity duration-700 ${
+            motionDisabled ? "" : "animate-hero-ken-burns"
+          } ${videoReady && !videoMissing ? "opacity-0" : "opacity-100"}`}
+        />
+
+        {/* Layer 2: Ambient hearth-ember & culinary steam shimmer fallback (active until hero.mp4 is dropped in) */}
+        {!videoReady && !motionDisabled && (
+          <div aria-hidden="true" className="absolute inset-0">
+            <div
+              className="animate-hearth-glow absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(ellipse 65% 55% at 68% 42%, rgba(229,169,60,0.28) 0%, rgba(200,75,49,0.22) 38%, rgba(28,25,23,0) 75%)",
+              }}
+            />
+            <div
+              className="animate-steam-wisp absolute left-[42%] top-[28%] h-56 w-56 rounded-full blur-3xl"
+              style={{
+                background:
+                  "radial-gradient(circle, rgba(250,246,240,0.22) 0%, rgba(250,246,240,0) 70%)",
+              }}
+            />
+            <div
+              className="animate-steam-wisp absolute left-[58%] top-[36%] h-64 w-64 rounded-full blur-3xl [animation-delay:3.2s]"
+              style={{
+                background:
+                  "radial-gradient(circle, rgba(229,169,60,0.18) 0%, rgba(229,169,60,0) 70%)",
+              }}
+            />
+          </div>
+        )}
+
+        {/* Layer 3: Drop-in ambient cooking video (/public/video/hero.mp4) */}
+        {!videoMissing && !prefersReduced && (
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            poster="/images/hero-poster.jpg"
+            aria-hidden="true"
+            onCanPlay={() => setVideoReady(true)}
+            onError={() => setVideoMissing(true)}
+            className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ${
+              videoReady ? "opacity-100" : "opacity-0"
+            }`}
+          >
+            <source src="/video/hero.mp4" type="video/mp4" />
+          </video>
+        )}
+      </m.div>
+
+      {/* Rich espresso (#1C1917) & terracotta (#C84B31) flagship gradient scrim */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(110deg, rgba(28,25,23,0.92) 0%, rgba(28,25,23,0.78) 44%, rgba(124,42,26,0.52) 76%, rgba(28,25,23,0.88) 100%)",
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(180deg, rgba(28,25,23,0.55) 0%, rgba(28,25,23,0.12) 35%, rgba(28,25,23,0.86) 100%)",
+        }}
+      />
+
+      {/* Subtle warm radial glow at hearth focal point */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-culinary-grain opacity-50"
+      />
+
+      {/* Accessible ambient motion control (bottom-left of hero) */}
+      {!prefersReduced && (
+        <button
+          type="button"
+          onClick={() => setUserPaused((p) => !p)}
+          aria-label={userPaused ? motionLabelPlay : motionLabelPause}
+          aria-pressed={userPaused}
+          className="pointer-events-auto absolute bottom-5 right-5 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#FAF6F0]/20 bg-[#1C1917]/65 px-3 py-1.5 text-[11px] font-medium tracking-wide text-[#FAF6F0]/80 backdrop-blur-md transition hover:border-[#E5A93C]/50 hover:text-[#FAF6F0]"
+        >
+          {userPaused ? (
+            <Play className="h-3 w-3 text-[#E5A93C]" />
+          ) : (
+            <Pause className="h-3 w-3 text-[#E5A93C]" />
+          )}
+          <span className="hidden sm:inline">
+            {videoReady
+              ? userPaused
+                ? "Play clip"
+                : "Ambient clip"
+              : userPaused
+                ? "Resume motion"
+                : "Hearth ambient"}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}

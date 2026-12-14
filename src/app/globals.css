@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-cream: #FAF6F0;
+  --color-cream-deep: #F2E9DC;
+  --color-espresso: #1C1917;
+  --color-espresso-soft: #292524;
+  --color-terracotta: #C84B31;
+  --color-terracotta-dark: #A63B24;
+  --color-saffron: #E5A93C;
+  --color-saffron-soft: #F3CB7C;
+  --font-serif: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+:root {
+  --bg-cream: #FAF6F0;
+  --ink-espresso: #1C1917;
+  --accent-terracotta: #C84B31;
+  --accent-saffron: #E5A93C;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #FAF6F0;
+  color: #1C1917;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: #FAF6F0;
+  color: #1C1917;
+  overflow-x: hidden;
+  font-family: var(--font-sans);
+}
+
+/* Editorial hero Ken Burns & hearth shimmer fallback (runs until hero.mp4 is dropped in) */
+@keyframes heroKenBurns {
+  0% {
+    transform: scale(1.03) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.11) translate3d(-1.5%, -1%, 0);
+  }
+  100% {
+    transform: scale(1.03) translate3d(0%, 0%, 0);
+  }
+}
+
+@keyframes hearthEmberDrift {
+  0% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: translate3d(2%, -2%, 0) scale(1.08);
+  }
+  100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes subtleSteamRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.95);
+  }
+  40% {
+    opacity: 0.24;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-10px, -48px, 0) scale(1.18);
+  }
+}
+
+.animate-hero-ken-burns {
+  animation: heroKenBurns 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-hearth-glow {
+  animation: hearthEmberDrift 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-steam-wisp {
+  animation: subtleSteamRise 7s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Subtle organic tactile paper/stone noise overlay */
+.bg-culinary-grain {
+  background-image: radial-gradient(rgba(250, 246, 240, 0.06) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+/* 3D perspective utilities */
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Focus visibility for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid #C84B31;
+  outline-offset: 2px;
+}
+
+/* Respect prefers-reduced-motion strictly */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-hero-ken-burns,
+  .animate-hearth-glow,
+  .animate-steam-wisp {
+    animation: none !important;
+    transform: none !important;
+  }
+}
