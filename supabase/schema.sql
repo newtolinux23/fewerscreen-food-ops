@@ -660,7 +660,7 @@ values (
   'cooper',
   'The Chef By The Cooper',
   array['thechefbythecooper.com', 'www.thechefbythecooper.com'],
-  'cooper.fewerscreen.com',
+  'eats.fewerscreen.com',
   'America/Chicago',
   jsonb_build_object(
     'cutoff_isodow', 5,

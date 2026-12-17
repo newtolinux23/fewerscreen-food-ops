@@ -16,7 +16,7 @@
   "routes": [
     // { "pattern": "thechefbythecooper.com", "custom_domain": true },
     // { "pattern": "www.thechefbythecooper.com", "custom_domain": true },
-    { "pattern": "cooper.fewerscreen.com", "custom_domain": true }
+    { "pattern": "eats.fewerscreen.com", "custom_domain": true }
   ],
   "vars": {
     "NEXT_PUBLIC_SITE_URL": "https://thechefbythecooper.com",

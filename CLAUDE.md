@@ -50,7 +50,8 @@ Local: put them in `.dev.vars` (gitignored). Without Square → orders are recor
 
 ## Domains
 - `thechefbythecooper.com` (+ `www`) — storefront. DNS at **Porkbun**. Not attached until DNS is approved.
-- `cooper.fewerscreen.com` — reserved for Phase 2 ops. `fewerscreen.com` DNS on **Cloudflare**.
+- `eats.fewerscreen.com` — the app (`/ops`, `/tv`, `/route` in Phase 2). Attached to the Worker as a custom domain; `fewerscreen.com` DNS on **Cloudflare**. Also serves the storefront until the chef domain is cut over.
+- `thechefbythecooper.com` stays the canonical customer URL (`NEXT_PUBLIC_SITE_URL`). Never point canonical at a fewerscreen.com host.
 - Custom domains are added in `wrangler.jsonc` `routes` (`custom_domain: true`) once the zone is on Cloudflare.
 
 ## Phase 2 plug-in points (no refactor needed)
