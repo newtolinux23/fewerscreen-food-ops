@@ -918,7 +918,17 @@ export function BilingualAIChatDrawer({
   // Trigger pending prompt from outside CTAs
   useEffect(() => {
     if (open && pendingPrompt) {
-      sendUserMessage(pendingPrompt);
+      const current = intakeRef.current;
+      const intent = detectIntent(pendingPrompt.toLowerCase());
+      if (current && intent === current.path && intent !== "weekly_prep") {
+        // Same path tapped again: keep the answers so far, re-ask the open question.
+        pushUser(pendingPrompt);
+        advance(current);
+      } else {
+        // A page button is never the answer to the open question, so leave that intake first.
+        setIntakeSync(null);
+        sendUserMessage(pendingPrompt);
+      }
       onConsumePendingPrompt();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1003,18 +1013,18 @@ export function BilingualAIChatDrawer({
         whileHover={prefersReduced ? undefined : { scale: 1.05 }}
         whileTap={prefersReduced ? undefined : { scale: 0.95 }}
         aria-label={t.title}
-        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-[#E5A93C]/50 bg-[#1C1917] px-4 py-3 text-sm font-bold text-[#FAF6F0] shadow-[0_18px_40px_rgba(28,25,23,0.45)] transition hover:border-[#E5A93C] sm:bottom-5 sm:right-5"
+        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-accent/50 bg-ground px-4 py-3 text-sm font-bold text-paper shadow-[0_18px_40px_color-mix(in_srgb,var(--color-ink)_45%,transparent)] transition hover:border-brand sm:bottom-5 sm:right-5"
       >
-        <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#C84B31] to-[#E5A93C] text-[#1C1917]">
+        <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand to-brand-dark text-ink">
           <ChefHat className="h-4 w-4" />
           <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#E5A93C] opacity-75 motion-reduce:animate-none" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#FAF6F0]" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75 motion-reduce:animate-none" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-paper" />
           </span>
         </span>
         <span className="hidden flex-col items-start leading-tight sm:flex">
           <span className="text-xs font-bold">{t.triggerLabel}</span>
-          <span className="font-mono text-[10px] text-[#E5A93C]">EN | ES</span>
+          <span className="font-mono text-[10px] text-accent">EN | ES</span>
         </span>
       </m.button>
 
@@ -1034,7 +1044,7 @@ export function BilingualAIChatDrawer({
               exit={{ opacity: 0 }}
               transition={{ duration: prefersReduced ? 0 : 0.22 }}
               onClick={() => onOpenChange(false)}
-              className="absolute inset-0 bg-[#1C1917]/65 backdrop-blur-sm"
+              className="absolute inset-0 bg-ink/65 backdrop-blur-sm"
             />
 
             {/* Drawer Surface */}
@@ -1056,19 +1066,19 @@ export function BilingualAIChatDrawer({
                 damping: 32,
                 mass: 0.85,
               }}
-              className="relative z-10 flex h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-l border-[#FAF6F0]/15 bg-[#FAF6F0] text-[#1C1917] shadow-[0_24px_80px_rgba(0,0,0,0.5)] sm:h-full sm:rounded-none sm:rounded-l-3xl"
+              className="relative z-10 flex h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-l border-paper/15 bg-paper text-ink shadow-[0_24px_80px_rgba(0,0,0,0.5)] sm:h-full sm:rounded-none sm:rounded-l-3xl"
             >
               {/* Header */}
-              <div className="flex items-center justify-between gap-3 bg-[#1C1917] px-5 py-4 text-[#FAF6F0]">
+              <div className="flex items-center justify-between gap-3 bg-ground px-5 py-4 text-paper">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#C84B31] to-[#E5A93C] text-[#1C1917] shadow-md">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand to-brand-dark text-ink shadow-md">
                     <Sparkles className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
                     <h2 className="truncate font-serif text-base font-semibold leading-tight">
                       {t.title}
                     </h2>
-                    <p className="truncate text-[11px] text-[#E5A93C]">
+                    <p className="truncate text-[11px] text-accent">
                       {t.subtitle}
                     </p>
                   </div>
@@ -1079,15 +1089,15 @@ export function BilingualAIChatDrawer({
                   <div
                     role="group"
                     aria-label="Chat language"
-                    className="inline-flex items-center rounded-full border border-[#FAF6F0]/20 bg-[#292524] p-0.5 text-[11px] font-bold"
+                    className="inline-flex items-center rounded-full border border-paper/20 bg-ground-soft p-0.5 text-[11px] font-bold"
                   >
                     <button
                       type="button"
                       onClick={() => onLocaleChange("en")}
                       className={`rounded-full px-2 py-1 transition ${
                         locale === "en"
-                          ? "bg-[#E5A93C] text-[#1C1917]"
-                          : "text-[#FAF6F0]/75 hover:text-[#FAF6F0]"
+                          ? "bg-brand text-ink"
+                          : "text-paper/75 hover:text-paper"
                       }`}
                     >
                       EN
@@ -1097,8 +1107,8 @@ export function BilingualAIChatDrawer({
                       onClick={() => onLocaleChange("es")}
                       className={`rounded-full px-2 py-1 transition ${
                         locale === "es"
-                          ? "bg-[#E5A93C] text-[#1C1917]"
-                          : "text-[#FAF6F0]/75 hover:text-[#FAF6F0]"
+                          ? "bg-brand text-ink"
+                          : "text-paper/75 hover:text-paper"
                       }`}
                     >
                       ES
@@ -1109,7 +1119,7 @@ export function BilingualAIChatDrawer({
                     type="button"
                     onClick={() => onOpenChange(false)}
                     aria-label="Close Ordering Assistant"
-                    className="rounded-xl p-1.5 text-[#FAF6F0]/75 transition hover:bg-[#FAF6F0]/10 hover:text-[#FAF6F0]"
+                    className="rounded-xl p-1.5 text-paper/75 transition hover:bg-paper/10 hover:text-paper"
                   >
                     <X className="h-5 w-5" />
                   </button>
@@ -1131,8 +1141,8 @@ export function BilingualAIChatDrawer({
                     <div
                       className={`max-w-[90%] whitespace-pre-line rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm ${
                         msg.sender === "user"
-                          ? "rounded-br-sm bg-[#C84B31] text-[#FAF6F0]"
-                          : "rounded-bl-sm border border-[#1C1917]/10 bg-[#FFFDF9] text-[#1C1917]"
+                          ? "rounded-br-sm bg-ground text-paper"
+                          : "rounded-bl-sm border border-ink/10 bg-surface text-ink"
                       }`}
                     >
                       {msg.text}
@@ -1147,7 +1157,7 @@ export function BilingualAIChatDrawer({
                               href={action.href}
                               target={action.href.startsWith("http") ? "_blank" : undefined}
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-full border border-[#1C1917]/20 bg-[#FAF6F0] px-3 py-1.5 text-xs font-bold text-[#1C1917] transition hover:border-[#C84B31] hover:text-[#C84B31]"
+                              className="inline-flex items-center gap-1 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ground hover:text-ground"
                             >
                               <MessageCircle className="h-3.5 w-3.5" />
                               {action.label}
@@ -1157,7 +1167,7 @@ export function BilingualAIChatDrawer({
                               key={action.label}
                               type="button"
                               onClick={() => handleActionClick(action)}
-                              className="inline-flex items-center gap-1 rounded-full border border-[#C84B31]/40 bg-[#C84B31]/10 px-3 py-1.5 text-xs font-bold text-[#C84B31] transition hover:bg-[#C84B31] hover:text-[#FAF6F0]"
+                              className="inline-flex items-center gap-1 rounded-full border border-ground/40 bg-brand/25 px-3 py-1.5 text-xs font-bold text-ground transition hover:bg-brand hover:text-ink"
                             >
                               <Plus className="h-3.5 w-3.5" />
                               {action.label}
@@ -1179,7 +1189,7 @@ export function BilingualAIChatDrawer({
                         ? "Asistente escribiendo"
                         : "Assistant is typing"
                     }
-                    className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-[#1C1917]/10 bg-[#FFFDF9] px-4 py-3 shadow-sm"
+                    className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-ink/10 bg-surface px-4 py-3 shadow-sm"
                   >
                     {[0, 1, 2].map((dot) => (
                       <m.span
@@ -1195,7 +1205,7 @@ export function BilingualAIChatDrawer({
                           delay: dot * 0.14,
                           ease: "easeInOut",
                         }}
-                        className="h-2 w-2 rounded-full bg-[#C84B31]"
+                        className="h-2 w-2 rounded-full bg-ground"
                       />
                     ))}
                   </m.div>
@@ -1204,9 +1214,9 @@ export function BilingualAIChatDrawer({
               </div>
 
               {/* Tap-to-Pick Bilingual Chips */}
-              <div className="border-t border-[#1C1917]/10 bg-[#F2E9DC]/75 px-4 py-3">
-                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#1C1917]/60">
-                  <Globe className="h-3 w-3 text-[#C84B31]" />
+              <div className="border-t border-ink/10 bg-paper-deep/75 px-4 py-3">
+                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-ink/60">
+                  <Globe className="h-3 w-3 text-ground" />
                   {locale === "es" ? "Opciones rápidas" : "Quick order paths"}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1227,7 +1237,7 @@ export function BilingualAIChatDrawer({
                           sendUserMessage(chip.label);
                         }
                       }}
-                      className="rounded-full border border-[#1C1917]/15 bg-[#FAF6F0] px-3 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#C84B31] hover:bg-[#C84B31] hover:text-[#FAF6F0] active:scale-[0.97]"
+                      className="rounded-full border border-ink/15 bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-ground hover:bg-brand hover:text-ink active:scale-[0.97]"
                     >
                       {chip.label}
                     </button>
@@ -1241,20 +1251,20 @@ export function BilingualAIChatDrawer({
                   e.preventDefault();
                   sendUserMessage(input);
                 }}
-                className="flex items-center gap-2 border-t border-[#1C1917]/10 bg-[#FFFDF9] p-3"
+                className="flex items-center gap-2 border-t border-ink/10 bg-surface p-3"
               >
                 <input
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder={t.placeholder}
-                  className="flex-1 rounded-xl border border-[#1C1917]/15 bg-[#FAF6F0] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder:text-[#1C1917]/45 focus:border-[#C84B31] focus:outline-none"
+                  className="flex-1 rounded-xl border border-ink/15 bg-paper px-3.5 py-2.5 text-sm text-ink placeholder:text-ink/70 focus:border-ground focus:outline-none"
                 />
                 <button
                   type="submit"
                   aria-label={t.send}
                   disabled={!input.trim()}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#C84B31] text-[#FAF6F0] shadow-sm transition hover:bg-[#A63B24] disabled:opacity-40"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-ink shadow-sm transition hover:bg-brand-dark disabled:opacity-40"
                 >
                   <SendHorizontal className="h-4 w-4" />
                 </button>

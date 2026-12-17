@@ -132,7 +132,7 @@ export const BOX_TIERS: BoxTier[] = [
 export const WEEKLY_MENU: MenuPlate[] = [
   {
     id: "pechuga-rellena",
-    slotColor: "#C84B31",
+    slotColor: "var(--color-plate-1)",
     image: "/images/menu/plate-1-pechuga-rellena.jpg",
     price: 15.0,
     calories: 620,
@@ -160,7 +160,7 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "carne-frita",
-    slotColor: "#D96B27",
+    slotColor: "var(--color-plate-2)",
     image: "/images/menu/plate-2-carne-frita.jpg",
     price: 14.5,
     calories: 640,
@@ -188,7 +188,7 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "volcan-mofongo",
-    slotColor: "#E5A93C",
+    slotColor: "var(--color-plate-3)",
     image: "/images/menu/plate-3-volcan-mofongo.jpg",
     price: 16.0,
     calories: 660,
@@ -216,7 +216,7 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "chicken-alfredo",
-    slotColor: "#8C2F1E",
+    slotColor: "var(--color-plate-4)",
     image: "/images/menu/plate-4-chicken-alfredo.jpg",
     price: 14.5,
     calories: 610,
@@ -244,7 +244,7 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "spanish-spaghetti",
-    slotColor: "#5C6B47",
+    slotColor: "var(--color-plate-5)",
     image: "/images/menu/plate-5-spanish-spaghetti.jpg",
     price: 14.0,
     calories: 590,

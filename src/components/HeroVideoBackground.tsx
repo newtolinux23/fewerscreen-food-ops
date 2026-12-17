@@ -57,7 +57,7 @@ export function HeroVideoBackground({
   return (
     <div
       ref={containerRef}
-      className="pointer-events-none absolute inset-0 overflow-hidden bg-[#1C1917]"
+      className="pointer-events-none absolute inset-0 overflow-hidden bg-ground"
     >
       {/* Parallax media container */}
       <m.div style={{ y: mediaY }} className="absolute -inset-6 will-change-transform">
@@ -80,21 +80,21 @@ export function HeroVideoBackground({
               className="animate-hearth-glow absolute inset-0"
               style={{
                 background:
-                  "radial-gradient(ellipse 65% 55% at 68% 42%, rgba(229,169,60,0.28) 0%, rgba(200,75,49,0.22) 38%, rgba(28,25,23,0) 75%)",
+                  "radial-gradient(ellipse 65% 55% at 68% 42%, color-mix(in srgb, var(--color-accent) 28%, transparent) 0%, color-mix(in srgb, var(--color-brand) 22%, transparent) 38%, transparent 75%)",
               }}
             />
             <div
               className="animate-steam-wisp absolute left-[42%] top-[28%] h-56 w-56 rounded-full blur-3xl"
               style={{
                 background:
-                  "radial-gradient(circle, rgba(250,246,240,0.22) 0%, rgba(250,246,240,0) 70%)",
+                  "radial-gradient(circle, color-mix(in srgb, var(--color-paper) 22%, transparent) 0%, transparent 70%)",
               }}
             />
             <div
               className="animate-steam-wisp absolute left-[58%] top-[36%] h-64 w-64 rounded-full blur-3xl [animation-delay:3.2s]"
               style={{
                 background:
-                  "radial-gradient(circle, rgba(229,169,60,0.18) 0%, rgba(229,169,60,0) 70%)",
+                  "radial-gradient(circle, color-mix(in srgb, var(--color-accent) 18%, transparent) 0%, transparent 70%)",
               }}
             />
           </div>
@@ -122,13 +122,13 @@ export function HeroVideoBackground({
         )}
       </m.div>
 
-      {/* Rich espresso (#1C1917) & terracotta (#C84B31) flagship gradient scrim */}
+      {/* Ink & brand gradient scrim */}
       <div
         aria-hidden="true"
         className="absolute inset-0"
         style={{
           background:
-            "linear-gradient(110deg, rgba(28,25,23,0.92) 0%, rgba(28,25,23,0.78) 44%, rgba(124,42,26,0.52) 76%, rgba(28,25,23,0.88) 100%)",
+            "linear-gradient(110deg, color-mix(in srgb, var(--color-ground) 92%, transparent) 0%, color-mix(in srgb, var(--color-ground) 78%, transparent) 44%, color-mix(in srgb, var(--color-ground) 52%, transparent) 76%, color-mix(in srgb, var(--color-ground) 88%, transparent) 100%)",
         }}
       />
       <div
@@ -136,7 +136,7 @@ export function HeroVideoBackground({
         className="absolute inset-0"
         style={{
           background:
-            "linear-gradient(180deg, rgba(28,25,23,0.55) 0%, rgba(28,25,23,0.12) 35%, rgba(28,25,23,0.86) 100%)",
+            "linear-gradient(180deg, color-mix(in srgb, var(--color-ground) 55%, transparent) 0%, color-mix(in srgb, var(--color-ground) 12%, transparent) 35%, color-mix(in srgb, var(--color-ground) 86%, transparent) 100%)",
         }}
       />
 
@@ -153,12 +153,12 @@ export function HeroVideoBackground({
           onClick={() => setUserPaused((p) => !p)}
           aria-label={userPaused ? motionLabelPlay : motionLabelPause}
           aria-pressed={userPaused}
-          className="pointer-events-auto absolute bottom-5 right-5 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#FAF6F0]/20 bg-[#1C1917]/65 px-3 py-1.5 text-[11px] font-medium tracking-wide text-[#FAF6F0]/80 backdrop-blur-md transition hover:border-[#E5A93C]/50 hover:text-[#FAF6F0]"
+          className="pointer-events-auto absolute bottom-5 right-5 z-20 inline-flex items-center gap-1.5 rounded-full border border-paper/20 bg-ground/65 px-3 py-1.5 text-[11px] font-medium tracking-wide text-paper/80 backdrop-blur-md transition hover:border-accent/50 hover:text-paper"
         >
           {userPaused ? (
-            <Play className="h-3 w-3 text-[#E5A93C]" />
+            <Play className="h-3 w-3 text-accent" />
           ) : (
-            <Pause className="h-3 w-3 text-[#E5A93C]" />
+            <Pause className="h-3 w-3 text-accent" />
           )}
           <span className="hidden sm:inline">
             {videoReady && shouldRenderVideo

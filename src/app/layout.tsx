@@ -94,7 +94,7 @@ const JSON_LD = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1C1917",
+  themeColor: "#004529",
   width: "device-width",
   initialScale: 1,
 };
@@ -109,7 +109,7 @@ export default function RootLayout({
       lang="en"
       className={`${fraunces.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-[#FAF6F0] text-[#1C1917] antialiased selection:bg-[#C84B31] selection:text-[#FAF6F0]">
+      <body className="min-h-screen bg-paper text-ink antialiased selection:bg-brand selection:text-ink">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}

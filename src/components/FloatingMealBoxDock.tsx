@@ -56,17 +56,17 @@ export function FloatingMealBoxDock({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.97 }}
                 transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                className="mb-2.5 rounded-3xl border border-[#FAF6F0]/18 bg-[#1C1917]/96 p-4 text-[#FAF6F0] shadow-[0_24px_60px_rgba(0,0,0,0.45)] backdrop-blur-xl"
+                className="mb-2.5 rounded-3xl border border-paper/18 bg-ground/96 p-4 text-paper shadow-[0_24px_60px_rgba(0,0,0,0.45)] backdrop-blur-xl"
               >
                 <div className="mb-3 flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#E5A93C]">
+                  <span className="text-xs font-bold uppercase tracking-[0.14em] text-brand">
                     {activeTier[locale].label} · {totalCount}/{tierSize}
                   </span>
                   <button
                     type="button"
                     onClick={() => setExpanded(false)}
                     aria-label="Close box summary"
-                    className="rounded-lg p-1 text-[#FAF6F0]/70 hover:bg-[#FAF6F0]/10 hover:text-[#FAF6F0]"
+                    className="rounded-lg p-1 text-paper/70 hover:bg-paper/10 hover:text-paper"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -78,7 +78,7 @@ export function FloatingMealBoxDock({
                     return (
                       <div
                         key={plate.id}
-                        className="flex items-center justify-between gap-3 rounded-2xl bg-[#FAF6F0]/6 p-2"
+                        className="flex items-center justify-between gap-3 rounded-2xl bg-paper/6 p-2"
                       >
                         <div className="flex items-center gap-2.5">
                           <img
@@ -87,10 +87,10 @@ export function FloatingMealBoxDock({
                             className="h-10 w-10 rounded-xl object-cover"
                           />
                           <div>
-                            <div className="text-xs font-semibold text-[#FAF6F0]">
+                            <div className="text-xs font-semibold text-paper">
                               {plate[locale].name}
                             </div>
-                            <div className="font-mono text-[10px] text-[#E5A93C]">
+                            <div className="font-mono text-[10px] text-accent">
                               {plate.protein}g protein · {plate.calories} cal
                             </div>
                           </div>
@@ -99,7 +99,7 @@ export function FloatingMealBoxDock({
                           <button
                             type="button"
                             onClick={() => onRemovePlate(plate.id)}
-                            className="h-6 w-6 rounded-lg bg-[#FAF6F0]/12 text-xs font-bold hover:bg-[#C84B31]"
+                            className="h-6 w-6 rounded-lg bg-paper/12 text-xs font-bold hover:bg-brand hover:text-ink"
                           >
                             -
                           </button>
@@ -109,7 +109,7 @@ export function FloatingMealBoxDock({
                           <button
                             type="button"
                             onClick={() => onAddPlate(plate.id)}
-                            className="h-6 w-6 rounded-lg bg-[#C84B31] text-xs font-bold hover:bg-[#A63B24]"
+                            className="h-6 w-6 rounded-lg bg-brand text-xs text-ink font-bold hover:bg-brand-dark"
                           >
                             +
                           </button>
@@ -123,7 +123,7 @@ export function FloatingMealBoxDock({
           </AnimatePresence>
 
           {/* Compact Floating 3D-layered Meal Box Pill */}
-          <div className="relative overflow-hidden rounded-2xl border border-[#FAF6F0]/18 bg-[#1C1917]/92 p-2.5 text-[#FAF6F0] shadow-[0_20px_50px_rgba(28,25,23,0.45)] backdrop-blur-xl">
+          <div className="relative overflow-hidden rounded-2xl border border-paper/18 bg-ground/92 p-2.5 text-paper shadow-[0_20px_50px_color-mix(in_srgb,var(--color-ink)_45%,transparent)] backdrop-blur-xl">
             <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
@@ -138,27 +138,27 @@ export function FloatingMealBoxDock({
                       src={plate.image}
                       alt=""
                       style={{ zIndex: 10 - i }}
-                      className="h-9 w-9 rounded-xl border-2 border-[#1C1917] object-cover shadow-md"
+                      className="h-9 w-9 rounded-xl border-2 border-ink object-cover shadow-md"
                     />
                   ))}
                 </div>
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-xs font-bold">
-                    <ShoppingBag className="h-3.5 w-3.5 text-[#E5A93C]" />
-                    <span className="font-mono text-[#E5A93C]">
+                    <ShoppingBag className="h-3.5 w-3.5 text-accent" />
+                    <span className="font-mono text-accent">
                       {totalCount}/{tierSize}
                     </span>
-                    <span className="truncate text-[#FAF6F0]/85">
+                    <span className="truncate text-paper/85">
                       {activeTier[locale].label}
                     </span>
                     <ChevronUp
-                      className={`h-3.5 w-3.5 text-[#FAF6F0]/60 transition-transform ${
+                      className={`h-3.5 w-3.5 text-paper/60 transition-transform ${
                         expanded ? "rotate-180" : ""
                       }`}
                     />
                   </div>
-                  <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-[#FAF6F0]/12 sm:w-40">
+                  <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-paper/12 sm:w-40">
                     <m.div
                       animate={{ width: `${pct}%` }}
                       transition={{ type: "spring", stiffness: 260, damping: 28 }}
@@ -166,8 +166,8 @@ export function FloatingMealBoxDock({
                       style={{
                         background:
                           pct >= 100
-                            ? "linear-gradient(90deg, #E5A93C, #58B368)"
-                            : "linear-gradient(90deg, #C84B31, #E5A93C)",
+                            ? "linear-gradient(90deg, var(--color-accent), var(--color-brand))"
+                            : "linear-gradient(90deg, var(--color-heat), var(--color-accent))",
                       }}
                     />
                   </div>
@@ -177,9 +177,9 @@ export function FloatingMealBoxDock({
               <button
                 type="button"
                 onClick={onCheckoutClick}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#C84B31] px-3.5 py-2 text-xs font-bold text-[#FAF6F0] shadow-md transition hover:bg-[#A63B24] active:scale-[0.98]"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-bold text-ink shadow-md transition hover:bg-brand-dark active:scale-[0.98]"
               >
-                {totalCount >= tierSize && <Check className="h-3.5 w-3.5 text-[#E5A93C]" />}
+                {totalCount >= tierSize && <Check className="h-3.5 w-3.5 text-ink" />}
                 <span className="hidden sm:inline">{t.checkoutCta}</span>
                 <span className="font-mono">${estTotal}</span>
               </button>

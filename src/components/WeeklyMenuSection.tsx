@@ -52,26 +52,26 @@ export function WeeklyMenuSection({
   return (
     <section
       id="menu"
-      className="relative overflow-hidden bg-[#FAF6F0] py-20 sm:py-28"
+      className="relative overflow-hidden bg-paper py-20 sm:py-28"
     >
-      <AmbientWarmth variant="cream" />
+      <AmbientWarmth variant="paper" />
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <Reveal className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#C84B31]/25 bg-[#C84B31]/8 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.16em] text-[#C84B31]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-ground/25 bg-brand/25 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.16em] text-ground">
               {t.eyebrow}
             </span>
-            <h2 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-[#1C1917] sm:text-5xl">
+            <h2 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
               {t.title}
             </h2>
-            <p className="mt-3 text-base leading-relaxed text-[#1C1917]/75 sm:text-lg">
+            <p className="mt-3 text-base leading-relaxed text-ink/75 sm:text-lg">
               {t.subtitle}
             </p>
           </div>
 
           {/* Box Size Quick Switcher */}
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#1C1917]/10 bg-[#FFFDF9] p-1.5 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-ink/10 bg-surface p-1.5 shadow-sm">
             {BOX_TIERS.map((tier) => {
               const active = tier.size === tierSize;
               return (
@@ -81,12 +81,12 @@ export function WeeklyMenuSection({
                   onClick={() => onTierChange(tier.size)}
                   className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                     active
-                      ? "bg-[#1C1917] text-[#FAF6F0] shadow-sm"
-                      : "text-[#1C1917]/70 hover:text-[#1C1917]"
+                      ? "bg-ground text-paper shadow-sm"
+                      : "text-ink/70 hover:text-ink"
                   }`}
                 >
                   {tier[locale].label}
-                  <span className="ml-1.5 font-mono text-[11px] text-[#E5A93C]">
+                  <span className={`ml-1.5 font-mono text-[11px] ${active ? "text-accent" : "text-ground"}`}>
                     ${tier.pricePerMeal.toFixed(2)}
                   </span>
                 </button>
@@ -106,8 +106,8 @@ export function WeeklyMenuSection({
                 onClick={() => setFilter(chip.key)}
                 className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
                   active
-                    ? "bg-[#C84B31] text-[#FAF6F0] shadow-[0_8px_20px_rgba(200,75,49,0.28)]"
-                    : "border border-[#1C1917]/15 bg-[#FFFDF9] text-[#1C1917]/80 hover:border-[#C84B31]/40 hover:text-[#1C1917]"
+                    ? "bg-brand text-ink shadow-[0_8px_20px_color-mix(in_srgb,var(--color-brand)_22%,transparent)]"
+                    : "border border-ink/15 bg-surface text-ink/80 hover:border-ground/40 hover:text-ink"
                 }`}
               >
                 {chip.label}
@@ -137,15 +137,15 @@ export function WeeklyMenuSection({
         {/* Rotating Soups & Custom/Special Meal Prep Callout */}
         <Reveal
           delay={0.12}
-          className="mt-12 rounded-3xl border border-[#1C1917]/12 bg-[#FFFDF9] p-6 shadow-[0_14px_38px_rgba(28,25,23,0.06)] sm:p-8"
+          className="mt-12 rounded-3xl border border-ink/12 bg-surface p-6 shadow-[0_14px_38px_color-mix(in_srgb,var(--color-ink)_6%,transparent)] sm:p-8"
         >
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-2xl">
-              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.15em] text-[#C84B31]">
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.15em] text-ground">
                 <Soup className="h-4 w-4" />
                 {t.extrasTitle}
               </p>
-              <p className="mt-2 text-sm leading-relaxed text-[#1C1917]/75 sm:text-base">
+              <p className="mt-2 text-sm leading-relaxed text-ink/75 sm:text-base">
                 {t.extrasBody}
               </p>
             </div>
@@ -159,9 +159,9 @@ export function WeeklyMenuSection({
                       : "Puerto Rican Soups"
                   )
                 }
-                className="inline-flex items-center gap-2 rounded-2xl bg-[#1C1917] px-4 py-3 text-xs font-bold text-[#FAF6F0] transition hover:bg-[#C84B31]"
+                className="inline-flex items-center gap-2 rounded-2xl bg-ground px-4 py-3 text-xs font-bold text-paper transition hover:bg-brand hover:text-ink"
               >
-                <Soup className="h-4 w-4 text-[#E5A93C]" />
+                <Soup className="h-4 w-4" />
                 {t.extrasSoupBtn}
               </button>
               <button
@@ -173,7 +173,7 @@ export function WeeklyMenuSection({
                       : "Custom / Special Meal Prep"
                   )
                 }
-                className="inline-flex items-center gap-2 rounded-2xl border border-[#C84B31]/40 bg-[#C84B31]/8 px-4 py-3 text-xs font-bold text-[#C84B31] transition hover:bg-[#C84B31] hover:text-[#FAF6F0]"
+                className="inline-flex items-center gap-2 rounded-2xl border border-ground/40 bg-brand/25 px-4 py-3 text-xs font-bold text-ground transition hover:bg-brand hover:text-ink"
               >
                 <SlidersHorizontal className="h-4 w-4" />
                 {t.extrasCustomBtn}

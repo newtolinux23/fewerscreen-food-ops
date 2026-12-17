@@ -1,37 +1,63 @@
 @import "tailwindcss";
 
+/*
+ * BRAND PALETTE: the only place storefront colors are defined.
+ * Named by role, not hue. Components use them as utilities (bg-brand,
+ * text-ink/70) or as var(--color-*). `static` emits every variable, so a
+ * tenant can override them at runtime later.
+ * Also update viewport.themeColor in layout.tsx (must be a literal) to match --color-ground.
+ */
+@theme static {
+  /* Crema, 30%: light grounds, and text on forest */
+  --color-paper: #FFF4E0;
+  --color-paper-deep: #F9E7C8;
+  --color-surface: #FFFCF6;
+
+  /* Verde bosque, 40%: dark sections, plus links and labels on cream */
+  --color-ground: #004529;
+  --color-ground-soft: #0B5838;
+  --color-ground-deep: #00301D;
+
+  /* Verde lima, 15%: buttons and selected states.
+     Fill only: pair with text-ink. Never use as text on cream (fails contrast). */
+  --color-brand: #96E800;
+  --color-brand-dark: #82CB00;
+
+  /* Dorado, 7%: prices, stars, small highlights on forest */
+  --color-accent: #FEB117;
+  --color-accent-soft: #FFD071;
+
+  /* Naranja, 3%: order cutoff and progress only */
+  --color-heat: #E96300;
+
+  /* Carbón, 5%: body text, photo overlays */
+  --color-ink: #1E281F;
+
+  /* One dot per menu plate, always shown on a dark chip */
+  --color-plate-1: var(--color-brand);
+  --color-plate-2: var(--color-heat);
+  --color-plate-3: var(--color-accent);
+  --color-plate-4: var(--color-paper);
+  --color-plate-5: #4FA36C;
+}
+
 @theme inline {
-  --color-cream: #FAF6F0;
-  --color-cream-deep: #F2E9DC;
-  --color-espresso: #1C1917;
-  --color-espresso-soft: #292524;
-  --color-terracotta: #C84B31;
-  --color-terracotta-dark: #A63B24;
-  --color-saffron: #E5A93C;
-  --color-saffron-soft: #F3CB7C;
   --font-serif: var(--font-fraunces), Georgia, serif;
   --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
-:root {
-  --bg-cream: #FAF6F0;
-  --ink-espresso: #1C1917;
-  --accent-terracotta: #C84B31;
-  --accent-saffron: #E5A93C;
-}
-
 html {
   scroll-behavior: smooth;
-  background-color: #FAF6F0;
-  color: #1C1917;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  background-color: #FAF6F0;
-  color: #1C1917;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
   overflow-x: hidden;
   font-family: var(--font-sans);
 }
@@ -95,7 +121,7 @@ body {
 
 /* Subtle organic tactile paper/stone noise overlay */
 .bg-culinary-grain {
-  background-image: radial-gradient(rgba(250, 246, 240, 0.06) 1px, transparent 0);
+  background-image: radial-gradient(color-mix(in srgb, var(--color-paper) 6%, transparent) 1px, transparent 0);
   background-size: 24px 24px;
 }
 
@@ -111,8 +137,10 @@ body {
 
 /* Focus visibility for keyboard accessibility */
 :focus-visible {
-  outline: 2px solid #C84B31;
+  /* Two-tone so it shows on both cream and forest */
+  outline: 2px solid var(--color-ground);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-brand);
 }
 
 /* Respect prefers-reduced-motion strictly */

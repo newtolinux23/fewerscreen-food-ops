@@ -53,7 +53,7 @@ export function HeroMealBox3D({
 
   const glareX = useTransform(smoothX, [0, 1], [15, 85]);
   const glareY = useTransform(smoothY, [0, 1], [15, 85]);
-  const glareBackground = useMotionTemplate`radial-gradient(320px circle at ${glareX}% ${glareY}%, rgba(229,169,60,0.18), transparent 72%)`;
+  const glareBackground = useMotionTemplate`radial-gradient(320px circle at ${glareX}% ${glareY}%, color-mix(in srgb, var(--color-accent) 18%, transparent), transparent 72%)`;
 
   function handlePointerMove(e: PointerEvent<HTMLDivElement>) {
     if (prefersReduced || e.pointerType === "touch") return;
@@ -99,7 +99,7 @@ export function HeroMealBox3D({
           rotateY,
           transformStyle: "preserve-3d",
         }}
-        className="preserve-3d relative rounded-3xl border border-[#FAF6F0]/18 bg-gradient-to-br from-[#292524]/92 via-[#1C1917]/94 to-[#261712]/95 p-5 text-[#FAF6F0] shadow-[0_32px_80px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:p-6"
+        className="preserve-3d relative rounded-3xl border border-paper/18 bg-gradient-to-br from-ground-soft/92 via-ground/94 to-ground-deep/95 p-5 text-paper shadow-[0_32px_80px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:p-6"
       >
         {/* Dynamic warm specular sheen */}
         <m.div
@@ -114,24 +114,24 @@ export function HeroMealBox3D({
           className="relative mb-4 flex items-start justify-between gap-3"
         >
           <div>
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E5A93C]">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
               <Sparkles className="h-3.5 w-3.5" />
               {t.title}
             </p>
-            <p className="mt-0.5 text-xs text-[#FAF6F0]/70">{t.subtitle}</p>
+            <p className="mt-0.5 text-xs text-paper/70">{t.subtitle}</p>
           </div>
-          <div className="rounded-xl border border-[#E5A93C]/35 bg-[#E5A93C]/12 px-2.5 py-1 text-right">
-            <div className="font-mono text-sm font-bold text-[#E5A93C]">
+          <div className="rounded-xl border border-accent/35 bg-accent/12 px-2.5 py-1 text-right">
+            <div className="font-mono text-sm font-bold text-accent">
               ${activeTier.pricePerMeal.toFixed(2)}
             </div>
-            <div className="text-[10px] text-[#FAF6F0]/70">{t.perMeal}</div>
+            <div className="text-[10px] text-paper/70">{t.perMeal}</div>
           </div>
         </div>
 
         {/* 5 / 10 / 15 Tier Selector with animated active pill */}
         <div
           style={{ transform: prefersReduced ? undefined : "translateZ(26px)" }}
-          className="relative mb-5 grid grid-cols-3 gap-1.5 rounded-2xl border border-[#FAF6F0]/12 bg-[#141210]/80 p-1"
+          className="relative mb-5 grid grid-cols-3 gap-1.5 rounded-2xl border border-paper/12 bg-ground-deep/80 p-1"
           role="radiogroup"
           aria-label="Meal box size"
         >
@@ -145,14 +145,14 @@ export function HeroMealBox3D({
                 aria-checked={active}
                 onClick={() => onTierChange(tier.size)}
                 className={`relative rounded-xl px-2 py-2 text-center transition-colors ${
-                  active ? "text-[#1C1917]" : "text-[#FAF6F0]/75 hover:text-[#FAF6F0]"
+                  active ? "text-ink" : "text-paper/75 hover:text-paper"
                 }`}
               >
                 {active && (
                   <m.span
                     layoutId="hero-box-tier-pill"
                     transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#E5A93C] to-[#F3CB7C] shadow-md"
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-brand to-brand shadow-md"
                   />
                 )}
                 <span className="relative z-10 block text-xs font-bold sm:text-sm">
@@ -160,7 +160,7 @@ export function HeroMealBox3D({
                 </span>
                 <span
                   className={`relative z-10 block text-[10px] font-medium ${
-                    active ? "text-[#1C1917]/80" : "text-[#E5A93C]"
+                    active ? "text-ink/80" : "text-accent"
                   }`}
                 >
                   {tier.savingsPercent > 0
@@ -179,14 +179,14 @@ export function HeroMealBox3D({
           style={{
             transform: prefersReduced ? undefined : "translateZ(20px)",
           }}
-          className="relative mb-4 rounded-2xl border border-[#FAF6F0]/14 bg-gradient-to-b from-[#171412] to-[#231C18] p-3.5 shadow-inner"
+          className="relative mb-4 rounded-2xl border border-paper/14 bg-gradient-to-b from-ground-deep to-ground p-3.5 shadow-inner"
         >
-          {/* Decorative kraft/terracotta ribbon seal */}
+          {/* Decorative ribbon seal */}
           <div className="mb-3 flex items-center justify-between text-[11px]">
-            <span className="font-mono font-semibold text-[#FAF6F0]/90">
+            <span className="font-mono font-semibold text-paper/90">
               {totalSelected} / {tierSize} {t.slotsFilled}
             </span>
-            <span className="font-mono text-[#E5A93C]">
+            <span className="font-mono text-accent">
               {totalProtein > 0 ? `${totalProtein}g protein` : "0g protein"}
             </span>
           </div>
@@ -198,7 +198,7 @@ export function HeroMealBox3D({
               return (
                 <div
                   key={`${tierSize}-${idx}`}
-                  className="relative aspect-square overflow-hidden rounded-xl border border-dashed border-[#FAF6F0]/18 bg-[#FAF6F0]/[0.04]"
+                  className="relative aspect-square overflow-hidden rounded-xl border border-dashed border-paper/18 bg-paper/[0.04]"
                 >
                   <AnimatePresence mode="popLayout">
                     {plate ? (
@@ -220,7 +220,7 @@ export function HeroMealBox3D({
                           stiffness: 420,
                           damping: 26,
                         }}
-                        className="relative h-full w-full overflow-hidden rounded-xl border border-[#E5A93C]/50 shadow-[0_6px_14px_rgba(0,0,0,0.45)]"
+                        className="relative h-full w-full overflow-hidden rounded-xl border border-accent/50 shadow-[0_6px_14px_rgba(0,0,0,0.45)]"
                       >
                         <img
                           src={plate.image}
@@ -233,7 +233,7 @@ export function HeroMealBox3D({
                         />
                       </m.div>
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[#FAF6F0]/22">
+                      <div className="flex h-full w-full items-center justify-center text-paper/22">
                         <Plus className="h-3.5 w-3.5" />
                       </div>
                     )}
@@ -245,7 +245,7 @@ export function HeroMealBox3D({
 
           {/* Smooth progress bar */}
           <div className="mt-3.5">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#FAF6F0]/10">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-paper/10">
               <m.div
                 className="h-full rounded-full"
                 initial={false}
@@ -254,8 +254,8 @@ export function HeroMealBox3D({
                 style={{
                   background:
                     progressPct >= 100
-                      ? "linear-gradient(90deg, #E5A93C 0%, #58B368 100%)"
-                      : "linear-gradient(90deg, #C84B31 0%, #E5A93C 100%)",
+                      ? "linear-gradient(90deg, var(--color-accent), var(--color-brand))"
+                      : "linear-gradient(90deg, var(--color-heat), var(--color-accent))",
                 }}
               />
             </div>
@@ -263,8 +263,8 @@ export function HeroMealBox3D({
               <span
                 className={
                   remaining === 0
-                    ? "inline-flex items-center gap-1 font-semibold text-[#E5A93C]"
-                    : "text-[#FAF6F0]/75"
+                    ? "inline-flex items-center gap-1 font-semibold text-accent"
+                    : "text-paper/75"
                 }
               >
                 {remaining === 0 ? (
@@ -276,7 +276,7 @@ export function HeroMealBox3D({
                   t.remaining(remaining)
                 )}
               </span>
-              <span className="hidden items-center gap-1 text-[10px] font-medium text-[#E5A93C] sm:inline-flex">
+              <span className="hidden items-center gap-1 text-[10px] font-medium text-accent sm:inline-flex">
                 <Truck className="h-3 w-3" />
                 {t.deliveryNote}
               </span>
@@ -293,9 +293,9 @@ export function HeroMealBox3D({
             <button
               type="button"
               onClick={onAutoFill}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5A93C]/40 bg-[#E5A93C]/14 px-3 py-2 text-xs font-semibold text-[#FAF6F0] transition hover:bg-[#E5A93C]/25 active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/14 px-3 py-2 text-xs font-semibold text-paper transition hover:bg-accent/25 active:scale-[0.98]"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#E5A93C]" />
+              <Sparkles className="h-3.5 w-3.5 text-accent" />
               {t.autoFill}
             </button>
             {totalSelected > 0 && (
@@ -303,7 +303,7 @@ export function HeroMealBox3D({
                 type="button"
                 onClick={onClear}
                 aria-label={t.clear}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#FAF6F0]/15 px-2.5 py-2 text-xs text-[#FAF6F0]/70 transition hover:border-[#FAF6F0]/35 hover:text-[#FAF6F0]"
+                className="inline-flex items-center gap-1 rounded-xl border border-paper/15 px-2.5 py-2 text-xs text-paper/70 transition hover:border-paper/35 hover:text-paper"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 {t.clear}
@@ -314,10 +314,10 @@ export function HeroMealBox3D({
           <button
             type="button"
             onClick={onCheckoutClick}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#C84B31] px-4 py-2.5 text-xs font-bold tracking-wide text-[#FAF6F0] shadow-[0_10px_25px_rgba(200,75,49,0.45)] transition hover:bg-[#A63B24] active:scale-[0.98] sm:flex-none"
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-bold tracking-wide text-ink shadow-[0_10px_25px_color-mix(in_srgb,var(--color-brand)_22%,transparent)] transition hover:bg-brand-dark active:scale-[0.98] sm:flex-none"
           >
             <span>{t.checkoutCta}</span>
-            <span className="rounded-md bg-[#1C1917]/30 px-1.5 py-0.5 font-mono text-[11px]">
+            <span className="rounded-md bg-ink/12 px-1.5 py-0.5 font-mono text-[11px]">
               ${estimatedTotal}
             </span>
           </button>

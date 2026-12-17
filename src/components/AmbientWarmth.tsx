@@ -4,10 +4,10 @@ import { m, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { useRef } from "react";
 
 interface AmbientWarmthProps {
-  variant?: "cream" | "espresso";
+  variant?: "paper" | "ground";
 }
 
-export function AmbientWarmth({ variant = "cream" }: AmbientWarmthProps) {
+export function AmbientWarmth({ variant = "paper" }: AmbientWarmthProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const prefersReduced = useReducedMotion();
   const { scrollYProgress } = useScroll({
@@ -18,7 +18,7 @@ export function AmbientWarmth({ variant = "cream" }: AmbientWarmthProps) {
   const yTop = useTransform(scrollYProgress, [0, 1], prefersReduced ? [0, 0] : [-32, 32]);
   const yBottom = useTransform(scrollYProgress, [0, 1], prefersReduced ? [0, 0] : [28, -28]);
 
-  const isEspresso = variant === "espresso";
+  const isGround = variant === "ground";
 
   return (
     <div
@@ -33,9 +33,9 @@ export function AmbientWarmth({ variant = "cream" }: AmbientWarmthProps) {
         <div
           className="h-full w-full rounded-full"
           style={{
-            background: isEspresso
-              ? "radial-gradient(circle, rgba(200,75,49,0.22) 0%, rgba(200,75,49,0) 70%)"
-              : "radial-gradient(circle, rgba(229,169,60,0.18) 0%, rgba(229,169,60,0) 72%)",
+            background: isGround
+              ? "radial-gradient(circle, color-mix(in srgb, var(--color-brand) 22%, transparent) 0%, transparent 70%)"
+              : "radial-gradient(circle, color-mix(in srgb, var(--color-accent) 18%, transparent) 0%, transparent 72%)",
           }}
         />
       </m.div>
@@ -47,9 +47,9 @@ export function AmbientWarmth({ variant = "cream" }: AmbientWarmthProps) {
         <div
           className="h-full w-full rounded-full"
           style={{
-            background: isEspresso
-              ? "radial-gradient(circle, rgba(229,169,60,0.16) 0%, rgba(229,169,60,0) 72%)"
-              : "radial-gradient(circle, rgba(200,75,49,0.12) 0%, rgba(200,75,49,0) 72%)",
+            background: isGround
+              ? "radial-gradient(circle, color-mix(in srgb, var(--color-accent) 16%, transparent) 0%, transparent 72%)"
+              : "radial-gradient(circle, color-mix(in srgb, var(--color-brand) 12%, transparent) 0%, transparent 72%)",
           }}
         />
       </m.div>
