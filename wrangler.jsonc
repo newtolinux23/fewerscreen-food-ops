@@ -14,8 +14,8 @@
   // Custom domains (DNS diff approved 2026-12-14, rows 1–6).
   // Apex + www are uncommented once thechefbythecooper.com is an active Cloudflare zone.
   "routes": [
-    // { "pattern": "thechefbythecooper.com", "custom_domain": true },
-    // { "pattern": "www.thechefbythecooper.com", "custom_domain": true },
+    { "pattern": "thechefbythecooper.com", "custom_domain": true },
+    { "pattern": "www.thechefbythecooper.com", "custom_domain": true },
     { "pattern": "eats.fewerscreen.com", "custom_domain": true }
   ],
   "vars": {
