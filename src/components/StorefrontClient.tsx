@@ -150,9 +150,11 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
             <a href="#catering" className="transition hover:text-brand">
               {t.nav.catering}
             </a>
-            <a href="#reviews" className="transition hover:text-brand">
-              {t.nav.reviews}
-            </a>
+            {TENANT.content.reviewsConfirmed && (
+              <a href="#reviews" className="transition hover:text-brand">
+                {t.nav.reviews}
+              </a>
+            )}
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -329,8 +331,8 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
           onOpenChatWithPrompt={handleOpenChatWithPrompt}
         />
 
-        {/* REAL CUSTOMER TESTIMONIALS */}
-        <TestimonialsSection locale={locale} />
+        {/* CUSTOMER TESTIMONIALS: shown only once the tenant confirms they are real */}
+        {TENANT.content.reviewsConfirmed && <TestimonialsSection locale={locale} />}
       </main>
 
       {/* Footer with Real Brand Story & Contact */}

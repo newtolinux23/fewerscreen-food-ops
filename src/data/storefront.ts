@@ -297,7 +297,7 @@ export const COPY = {
         "Monday 4-Hour Delivery Window",
       ],
       cutoffLabel: "Friday 8:00 PM Order Cutoff",
-      slotsNote: "Monday spots are limited — we only cook what we can deliver fresh.",
+      slotsNote: "We only cook what we can deliver fresh.",
     },
     boxPreview: {
       title: "Your Interactive Meal Box",
@@ -468,7 +468,7 @@ export const COPY = {
         "Ventana de Entrega de 4h los Lunes",
       ],
       cutoffLabel: "Cierre de Pedidos: Viernes 8:00 PM",
-      slotsNote: "Los cupos del lunes son limitados — solo cocinamos lo que podemos entregar fresco.",
+      slotsNote: "Solo cocinamos lo que podemos entregar fresco.",
     },
     boxPreview: {
       title: "Tu Caja Semanal Interactiva",

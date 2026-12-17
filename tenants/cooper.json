@@ -39,6 +39,10 @@
     "utmKeys": ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"],
     "clickIdKeys": ["fbclid", "gclid", "ttclid"]
   },
+  "content": {
+    "$comment": "Set reviewsConfirmed to true only once the testimonials in src/data/storefront.ts are real, attributable customer quotes.",
+    "reviewsConfirmed": false
+  },
   "media": {
     "heroVideo": null,
     "ogImage": "/og/cooper-og.jpg"

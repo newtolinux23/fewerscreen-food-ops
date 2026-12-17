@@ -37,6 +37,7 @@ export interface TenantConfig {
     utmKeys: string[];
     clickIdKeys: string[];
   };
+  content: { reviewsConfirmed: boolean };
   media: { heroVideo: string | null; ogImage: string };
 }
 
