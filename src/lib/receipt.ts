@@ -1,6 +1,6 @@
 import type { Attribution } from "@/lib/attribution";
 import { plateName, type OrderPayload } from "@/lib/orders";
-import { TENANT, cateringPackageFor, formatCents, tierPriceCents, zoneForAddress, zoneRate } from "@/lib/tenant";
+import { TENANT, cateringPackageFor, cateringPriceLabel, formatCents, tierPriceCents, zoneForAddress, zoneRate } from "@/lib/tenant";
 
 /**
  * Kitchen ticket: the order as the kitchen reads it on a phone (SMS / WhatsApp).
@@ -147,7 +147,7 @@ export function kitchenReceipt(o: ReceiptOrder, format: ReceiptFormat = "whatsap
       o.catering.eventType ? `Event: ${o.catering.eventType}` : "",
     ].filter(Boolean);
     const pkg = cateringPackageFor(o.catering.headcount);
-    if (pkg) lines.push(`Likely package: ${pkg.name} (${formatCents(pkg.priceCents)})`);
+    if (pkg) lines.push(`Likely package: ${pkg.name}`);
     section("EVENT", lines);
   }
   if (o.details) section("REQUEST", [o.details]);
@@ -188,7 +188,7 @@ export function kitchenReceipt(o: ReceiptOrder, format: ReceiptFormat = "whatsap
   } else {
     const pkg = cateringPackageFor(o.catering?.headcount);
     section("TOTAL", pkg
-      ? [`Package  from ${formatCents(pkg.priceCents)} · Chef confirms`, "+ tax & delivery by area"]
+      ? [`Package  ${cateringPriceLabel(pkg, "en")} · Chef confirms`, "+ tax & delivery by area"]
       : ["Quote pending · Chef confirms price"]);
   }
 

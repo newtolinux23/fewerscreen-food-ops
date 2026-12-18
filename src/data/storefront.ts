@@ -1,4 +1,5 @@
-import { TENANT } from "@/lib/tenant";
+import { quotePlates } from "@/lib/pricing";
+import { TENANT, cateringPriceLabel, formatCents, tierPriceCents } from "@/lib/tenant";
 
 export type Locale = "en" | "es";
 
@@ -11,7 +12,17 @@ export type ChatIntent =
   | "delivery";
 
 const pricePerMeal = (size: number) =>
-  (TENANT.boxTiers.find((t) => t.size === size)?.pricePerMealCents ?? 0) / 100;
+  (tierPriceCents(size) ?? 0) / 100;
+
+const PHOTO_IDS = new Set((process.env.DISH_PHOTOS ?? "").split(","));
+
+/**
+ * The one photo path for a dish: public/images/menu/<dish-id>.jpg
+ * Undefined until that file exists, so the card keeps "Photo coming soon".
+ */
+export function dishPhoto(id: string): string | undefined {
+  return PHOTO_IDS.has(id) ? `/images/menu/${id}.jpg` : undefined;
+}
 
 /** Fixed-price box sizes. 15+ meals are a custom combo arranged by chat/WhatsApp. */
 export type BoxTierSize = 5 | 10;
@@ -23,8 +34,6 @@ export type PlateTag = "boricua-classic" | "al-horno" | "pasta-favorite" | "chef
 export interface MenuPlate {
   id: string;
   slotColor: string;
-  /** Real dish photo. Null until Chef shares one; cards fall back to a styled tile. */
-  image: string | null;
   tags: PlateTag[];
   en: { name: string; subtitle: string; description: string; badge: string };
   es: { name: string; subtitle: string; description: string; badge: string };
@@ -56,6 +65,9 @@ export function whatsappHref(text: string): string {
   const digits = TENANT.contact.phoneE164.replace(/\D/g, "");
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
+
+/** Plain WhatsApp link, no prefilled message. */
+export const WHATSAPP_URL = `https://wa.me/${TENANT.contact.phoneE164.replace(/\D/g, "")}`;
 
 /** Localized label for a delivery window value from tenant config. */
 export function windowLabel(w: string, locale: Locale): string {
@@ -98,9 +110,38 @@ export const BOX_TIERS: BoxTier[] = [
   },
 ];
 
-/** Box total in dollars (meals only; tax & delivery are added at checkout / confirmed by area). */
-export function boxTotal(size: BoxTierSize): number {
-  return size * pricePerMeal(size);
+/**
+ * What the builder shows for the plates picked so far. Rules live in quotePlates();
+ * an empty box shows the price of the selected box size.
+ */
+export function builderQuote(items: Record<string, number>, tierSize: BoxTierSize, locale: Locale) {
+  const es = locale === "es";
+  const q = quotePlates(items);
+  const boxSize = q ? q.boxSize : tierSize;
+  const box = TENANT.boxTiers.find((t) => t.size === boxSize);
+  const discount = box?.discountCents ?? 0;
+  const base = box ? box.size * box.pricePerMealCents : 0;
+  const total = formatCents(q ? q.subtotalCents : base - discount);
+  let note: string;
+  if (boxSize) {
+    note = discount
+      ? es
+        ? `Caja de ${boxSize}: ${formatCents(base)} − ${formatCents(discount)} de descuento`
+        : `${boxSize}-meal box: ${formatCents(base)} − ${formatCents(discount)} discount`
+      : es
+        ? `Caja de ${boxSize} comidas`
+        : `${boxSize}-meal box`;
+    note += es ? " · + impuestos y delivery" : " · + tax & delivery";
+  } else {
+    const label = {
+      singles: es ? "Precio individual de cada plato" : "Each plate at its own price",
+      combo3: es ? "Combo de 3 platos" : "3-plate combo",
+      combo3plus1: es ? "Combo de 3 + 1 plato" : "3-plate combo + 1 plate",
+      box: "",
+    }[q?.kind ?? "box"];
+    note = `${label} · ${es ? "+ impuestos" : "+ tax"}`;
+  }
+  return { total, note, boxSize, count: q?.count ?? 0 };
 }
 
 /** Spread `size` meals across the given plate ids as evenly as possible, in order. */
@@ -119,7 +160,6 @@ const slot = (n: number) => `var(--color-plate-${(n % 5) + 1})`;
 export const WEEKLY_MENU: MenuPlate[] = [
   {
     id: "pechuga-rellena",
-    image: "/images/menu/plate-1-pechuga-rellena.jpg",
     tags: ["boricua-classic", "chef-pick"],
     en: {
       name: "Pechuga Rellena",
@@ -138,7 +178,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "costillas-al-horno",
-    image: null,
     tags: ["boricua-classic", "al-horno"],
     en: {
       name: "Costillas al Horno",
@@ -155,7 +194,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "chuleta-al-horno",
-    image: null,
     tags: ["boricua-classic", "al-horno"],
     en: {
       name: "Chuleta al Horno",
@@ -172,7 +210,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "penne-carne-molida",
-    image: null,
     tags: ["pasta-favorite"],
     en: {
       name: "Penne en Salsa Roja",
@@ -189,7 +226,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "pollo-al-ajillo",
-    image: null,
     tags: ["boricua-classic"],
     en: {
       name: "Pollo al Ajillo",
@@ -206,7 +242,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "pastelon-amarillos",
-    image: null,
     tags: ["boricua-classic", "al-horno"],
     en: {
       name: "Pastelón de Amarillos",
@@ -223,7 +258,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "pechuga-salsa-blanca",
-    image: null,
     tags: ["chef-pick"],
     en: {
       name: "Pechuga en Salsa Blanca",
@@ -240,7 +274,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "masitas-de-cerdo",
-    image: null,
     tags: ["boricua-classic"],
     en: {
       name: "Masitas de Cerdo",
@@ -257,7 +290,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "salmon-al-horno",
-    image: null,
     tags: ["al-horno"],
     en: {
       name: "Salmón al Horno",
@@ -274,7 +306,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "pernil-al-horno",
-    image: null,
     tags: ["boricua-classic", "al-horno"],
     en: {
       name: "Pernil al Horno",
@@ -291,7 +322,6 @@ export const WEEKLY_MENU: MenuPlate[] = [
   },
   {
     id: "lasana-puertorriquena",
-    image: null,
     tags: ["pasta-favorite", "al-horno"],
     en: {
       name: "Lasaña Puertorriqueña",
@@ -316,9 +346,8 @@ export const EXTRAS: {
   id: string;
   price: number | null;
   seasonal: boolean;
-  image?: string;
-  /** Shown instead of a price (e.g. special order). */
-  status?: { en: string; es: string };
+  /** Special order only: no price and no add button, just the WhatsApp link. */
+  specialOrder?: boolean;
   en: { name: string; detail: string; unit: string };
   es: { name: string; detail: string; unit: string };
 }[] = [
@@ -338,13 +367,6 @@ export const EXTRAS: {
     },
   },
   {
-    id: "guineitos-escabeche",
-    price: addOnPrice("guineitos-escabeche"),
-    seasonal: false,
-    en: { name: "Guineítos en Escabeche", detail: "Traditional green bananas in escabeche.", unit: "" },
-    es: { name: "Guineítos en Escabeche", detail: "Guineítos tradicionales en escabeche.", unit: "" },
-  },
-  {
     id: "coquito",
     price: addOnPrice("coquito"),
     seasonal: true,
@@ -355,8 +377,7 @@ export const EXTRAS: {
     id: "volcan-mofongo",
     price: null,
     seasonal: false,
-    image: "/images/menu/plate-3-volcan-mofongo.jpg",
-    status: { en: "Special order", es: "Pedido especial" },
+    specialOrder: true,
     en: { name: "Volcán Mofongo", detail: "Beef, chicken or seafood in salsa criolla. Off the regular menu.", unit: "" },
     es: { name: "Volcán Mofongo", detail: "De res, pollo o mariscos en salsa criolla. Fuera del menú regular.", unit: "" },
   },
@@ -365,8 +386,6 @@ export const EXTRAS: {
 /** Full dish catalog with individual prices (official price list). Prices live in tenant config. */
 export interface CatalogDish {
   id: string;
-  /** Real photo of this dish, when Chef has one. */
-  image?: string;
   /** Dish name as Chef writes it (Spanish, used in both languages). */
   name: string;
   en: { gloss: string; sides: string };
@@ -374,7 +393,7 @@ export interface CatalogDish {
 }
 
 export const FULL_MENU: CatalogDish[] = [
-  { id: "camarones", name: "Camarones a la Criolla / al Ajillo", en: { gloss: "Shrimp Criollo or Garlic Shrimp", sides: "Over spinach with asparagus and a small side of white rice" }, es: { sides: "Sobre espinacas, con espárragos y porción pequeña de arroz blanco" } },
+  { id: "camarones", name: "Camarones a la Criolla / al Ajillo", en: { gloss: "Shrimp Criollo or Garlic Shrimp", sides: "Over spinach, asparagus & white rice" }, es: { sides: "Sobre espinacas, espárragos y arroz blanco" } },
   { id: "bistec-encebollado", name: "Bistec Encebollado", en: { gloss: "Steak & Onions", sides: "White rice & stewed beans" }, es: { sides: "Arroz blanco y habichuelas guisadas" } },
   { id: "costillas-al-horno", name: "Costillas al Horno (BBQ Ribs)", en: { gloss: "Oven-Baked BBQ Ribs", sides: "Traditional arroz con gandules" }, es: { sides: "Arroz con gandules tradicional" } },
   { id: "pastelon-amarillos", name: "Pastelón Tradicional de Amarillos", en: { gloss: "Sweet Plantain Pastelón", sides: "White rice, green salad, or special rice with bacon & caramelized onion" }, es: { sides: "Arroz blanco, ensalada verde o arroz especial con bacon y cebolla caramelizada" } },
@@ -386,7 +405,7 @@ export const FULL_MENU: CatalogDish[] = [
   { id: "lasana-puertorriquena", name: "Lasaña Puertorriqueña de Carne", en: { gloss: "Puerto Rican Beef Lasagna", sides: "White rice, steamed vegetables or salad" }, es: { sides: "Arroz blanco, vegetales al vapor o ensalada" } },
   { id: "pastelon-de-papa", name: "Pastelón de Papa", en: { gloss: "Potato Pastelón", sides: "Green salad or vegetables" }, es: { sides: "Ensalada verde o vegetales" } },
   { id: "pechuga-salsa-blanca", name: "Pechuga en Salsa Blanca Cremosa", en: { gloss: "Chicken Breast in Creamy White Sauce", sides: "Special rice with crispy bacon & caramelized onion" }, es: { sides: "Arroz especial con bacon crujiente y cebolla caramelizada" } },
-  { id: "pechuga-rellena", image: "/images/menu/plate-1-pechuga-rellena.jpg", name: "Pechuga Rellena", en: { gloss: "Stuffed Chicken Breast", sides: "Arroz mamposteao & sweet plantains" }, es: { sides: "Arroz mamposteao y amarillos" } },
+  { id: "pechuga-rellena", name: "Pechuga Rellena", en: { gloss: "Stuffed Chicken Breast", sides: "Arroz mamposteao & sweet plantains" }, es: { sides: "Arroz mamposteao y amarillos" } },
   { id: "ropa-vieja", name: "Ropa Vieja", en: { gloss: "Shredded Beef", sides: "Congrí rice & steamed vegetables, or white rice" }, es: { sides: "Arroz congrí y vegetales al vapor, o arroz blanco" } },
   { id: "penne-carne-molida", name: "Pasta Penne en Salsa Roja con Carne Molida", en: { gloss: "Penne in Red Sauce with Ground Beef", sides: "Complete plate with cheddar cheese" }, es: { sides: "Plato completo con queso cheddar" } },
   { id: "canoa-de-platano", name: "Canoa de Plátano Maduro Rellena", en: { gloss: "Stuffed Sweet Plantain Boat", sides: "Ground beef, mozzarella & arroz mamposteao with beans" }, es: { sides: "Carne molida, queso mozzarella y arroz mamposteao con habichuelas" } },
@@ -401,8 +420,8 @@ export const FULL_MENU: CatalogDish[] = [
   { id: "tiritas-de-pechuga", name: "Tiritas de Pechuga con Vegetales Salteados", en: { gloss: "Chicken Strips with Sautéed Vegetables", sides: "White rice & stewed beans" }, es: { sides: "Arroz blanco y habichuelas guisadas" } },
   { id: "chuleta-al-horno", name: "Chuleta al Horno / Frita", en: { gloss: "Baked or Fried Pork Chop", sides: "Rice with sausage or steamed vegetables" }, es: { sides: "Arroz con salchicha o vegetales al vapor" } },
   { id: "spanish-spaghetti", name: "Spanish Spaghetti", en: { gloss: "Spanish Spaghetti", sides: "Homemade meatballs & green salad" }, es: { sides: "Albóndigas caseras y ensalada verde" } },
-  { id: "carne-frita", image: "/images/menu/plate-2-carne-frita.jpg", name: "Carne Frita", en: { gloss: "Fried Pork Chunks", sides: "Rice, stewed beans & vegetables" }, es: { sides: "Arroz, habichuelas guisadas y vegetales" } },
-  { id: "pasta-alfredo", image: "/images/menu/plate-4-chicken-alfredo.jpg", name: "Pasta Penne Cremosa con Pollo (Alfredo)", en: { gloss: "Creamy Chicken Penne Alfredo", sides: "Complete plate" }, es: { sides: "Plato completo" } },
+  { id: "carne-frita", name: "Carne Frita", en: { gloss: "Fried Pork Chunks", sides: "Rice, stewed beans & vegetables" }, es: { sides: "Arroz, habichuelas guisadas y vegetales" } },
+  { id: "pasta-alfredo", name: "Pasta Penne Cremosa con Pollo (Alfredo)", en: { gloss: "Creamy Chicken Penne Alfredo", sides: "Complete plate" }, es: { sides: "Plato completo" } },
   { id: "pollo-asado", name: "Pollo Asado", en: { gloss: "Roast Chicken", sides: "Vegetable rice" }, es: { sides: "Arroz con vegetales" } },
 ];
 
@@ -410,15 +429,17 @@ export const FULL_MENU: CatalogDish[] = [
 export const INDIVIDUAL_PRICING = {
   minPlate: TENANT.individualPricing.minPlateCents / 100,
   combo3: TENANT.individualPricing.combo3Cents / 100,
-  customPlan5: TENANT.individualPricing.customPlan5Cents / 100,
-  extraProtein5: TENANT.individualPricing.extraProtein5Cents / 100,
-  plan7: TENANT.individualPricing.plan7Cents / 100,
 };
 
 export function platePrice(id: string): number | null {
   const c = TENANT.individualPricing.plates[id];
   return c === undefined ? null : c / 100;
 }
+
+const cateringPrice = (id: string, locale: Locale) => {
+  const p = TENANT.catering.packages.find((x) => x.id === id);
+  return p ? cateringPriceLabel(p, locale) : "";
+};
 
 export const COPY = {
   en: {
@@ -439,7 +460,7 @@ export const COPY = {
       signature: "The Real Boricua Experience",
       slogan: "— Delivered to Your Door.",
       subhead:
-        "Boricua plates from our weekly rotation, cooked from scratch with our own sofrito. Order by Friday 8 PM, we cook all weekend, and it's at your door Monday (Tuesday for East DFW) — or pick it up. No contracts, no subscriptions — just food that tastes like home.",
+        "Boricua plates from our weekly rotation, cooked from scratch with our own sofrito. Order by Friday 8 PM, we cook all weekend, and it's at your door Monday (Tuesday for East DFW) — or pick it up free. No contracts, no subscriptions — just food that tastes like home.",
       primaryCta: "Build My Weekly Box",
       secondaryCta: "Order by Chat",
       trustBadges: [
@@ -449,7 +470,7 @@ export const COPY = {
       ],
       cutoffLabel: "Friday 8:00 PM Order Cutoff",
       slotsNote: "We only cook what we can deliver fresh.",
-      cutoffNote: "Special orders or mid-week deliveries? Coordinate them directly with Chef by WhatsApp or chat.",
+      cutoffNote: "Special orders or mid-week deliveries? Coordinate them directly with Chef on WhatsApp at (787) 639-5503.",
     },
     boxPreview: {
       title: "Your Interactive Meal Box",
@@ -471,7 +492,7 @@ export const COPY = {
       remaining: (n: number) =>
         `Add ${n} more ${n === 1 ? "plate" : "plates"} to complete your box`,
       checkoutCta: "Reserve My Box",
-      deliveryNote: "Mon 3-hr windows · Tue East DFW · Pickup",
+      deliveryNote: "Mon 3-hr windows · Tue East DFW · Free pickup",
     },
     menuSection: {
       eyebrow: "Weekly Puerto Rican Rotation",
@@ -491,6 +512,9 @@ export const COPY = {
       addOnsTitle: "Breakfasts, Add-Ons & Seasonal",
       addOnsBody: "Add these to your week — tell us in chat or WhatsApp and Chef adds them to your order.",
       addOnAsk: "Add to my order",
+      specialOrder: "Special order",
+      specialOrderAsk: "Special order — ask on WhatsApp",
+      specialOrderMessage: "Hi Chef! I'd like to ask about a special order of Volcán Mofongo.",
       seasonal: "Seasonal",
       askPrice: "Ask for this week",
       extrasTitle: "Custom & Special Orders",
@@ -511,14 +535,10 @@ export const COPY = {
       ruleComboBody: "Any 3 plates from the menu, plus tax.",
       ruleFour: "4 plates",
       ruleFourBody: "3-plate combo + 1 plate at its individual price, plus tax.",
-      rulePlan: "Custom plan · 5 meals",
-      rulePlanBody: "A 5-meal plan built around your needs, plus tax.",
-      ruleProtein: "Extra-protein plan · 5 meals",
-      ruleProteinBody: "Five custom meals with a bigger protein portion, plus tax.",
-      rule7: "Custom plan · 7 meals",
-      rule7Body: "A full week of 7 meals built your way, plus tax.",
+      ruleFourExtra: "+ 1 plate",
+      customPlansCta: "Custom Plans — Get a Quote on WhatsApp",
       ruleBoxes: "5 or 10-meal boxes",
-      ruleBoxesBody: "Best value — see the weekly rotation above.",
+      ruleBoxesBody: "5 meals at $14.00/plate. 10 meals: $140.00 minus an automatic $10.00 discount ($13.00/plate). Plus tax and delivery by area.",
       from: "From",
       perPlate: "/plate",
       thisWeek: "This week",
@@ -544,7 +564,7 @@ export const COPY = {
         {
           day: "MONDAY · TUESDAY EAST DFW",
           title: "Fresh Delivery Across Arlington & DFW",
-          desc: "Monday route runs 6:00 AM–1:00 PM — pick a 3-hour window (e.g. 8:00–11:00 AM or 11:00 AM–2:00 PM). Tuesday route for East DFW (Heath, Forney & nearby), or pick up. Delivery varies by area / ZIP code (confirmed when you enter your address or ZIP).",
+          desc: "Monday route runs 6:00 AM–1:00 PM — pick a 3-hour window (e.g. 8:00–11:00 AM or 11:00 AM–2:00 PM). Tuesday route for East DFW (Heath, Forney & nearby), or free pickup. Delivery fee varies by area / ZIP code (confirmed when you enter your address or ZIP).",
         },
         {
           day: "MON – FRI",
@@ -560,28 +580,43 @@ export const COPY = {
         "Feeding Arlington & DFW offices, medical clinics, auto dealerships, and family celebrations with generous trays of homemade Boricua classics made fresh with love.",
       cta: "Request Catering Quote",
       chatCta: "Start a Quote by Chat",
+      note: "All catering packages start at the listed price. Final pricing depends on protein selection, sides, service style (trays or individual plates), and delivery area. Message us on WhatsApp at (787) 639-5503 for an exact quote.",
       packages: [
         {
-          name: "Small Group Packages",
-          guests: "10 – 15 People",
-          price: "$160 for 10 · $235 for 15",
+          name: "Small Group (10 people)",
+          guests: "10 People",
+          price: cateringPrice("small-10", "en"),
           detail:
             "Arroz con gandules, tender roasted pernil and creamy potato salad — for teams and family gatherings. Plus tax & delivery by area.",
           highlight: true,
         },
         {
-          name: "Full Pernil Spread",
-          guests: "10 People",
-          price: "$320",
+          name: "Small Group (15 people)",
+          guests: "15 People",
+          price: cateringPrice("small-15", "en"),
           detail:
-            "Rice, tender roast pernil, creamy coditos salad, guineítos en escabeche and garlic chicken — the full Boricua party table. Plus tax & delivery by area.",
+            "Arroz con gandules, tender roasted pernil and creamy potato salad, sized for 15. Plus tax & delivery by area.",
         },
         {
-          name: "Large Group Package",
-          guests: "50 – 60 People",
-          price: "$340",
+          name: "Medium Group (25 people)",
+          guests: "25 People",
+          price: cateringPrice("medium-25", "en"),
+          detail:
+            "You choose the proteins, sides and service style, and Chef builds the quote. Plus tax & delivery by area.",
+        },
+        {
+          name: "Large Group (50 people)",
+          guests: "50 People",
+          price: cateringPrice("large-50", "en"),
           detail:
             "Tender chicken breast in a rich, creamy white sauce with flavorful cilantro rice. Plus tax & delivery by area.",
+        },
+        {
+          name: "Pernil (Catering)",
+          guests: "Quoted by Group Size",
+          price: cateringPrice("pernil", "en"),
+          detail:
+            "Rice, tender roast pernil, creamy coditos salad and garlic chicken — the full Boricua party table. Plus tax & delivery by area.",
         },
         {
           name: "Office, Clinic & Dealership Lunches",
@@ -637,7 +672,7 @@ export const COPY = {
     footer: {
       story:
         "A Puerto Rican family kitchen in Arlington, TX since 2024. We cook the way we were taught — real sofrito, no shortcuts, no preservatives — for busy people, families and offices across DFW.",
-      cutoffReminder: "Weekly orders close Friday at 8:00 PM · Delivered fresh Monday across Arlington & DFW (Tuesday for East DFW) · Pickup available.",
+      cutoffReminder: "Weekly orders close Friday at 8:00 PM · Delivered fresh Monday across Arlington & DFW (Tuesday for East DFW) · Free pickup available.",
       rights: "All rights reserved.",
     },
     chat: {
@@ -675,7 +710,7 @@ export const COPY = {
       signature: "La Auténtica Experiencia Boricua",
       slogan: "— Directo a Tu Puerta.",
       subhead:
-        "Platos boricuas de nuestra rotación semanal, hechos desde cero con nuestro propio sofrito. Ordena antes del viernes 8 PM, cocinamos todo el fin de semana y el lunes te llega a la puerta (martes en el Este de DFW) — o pasa a recogerlo. Sin contratos, sin suscripciones — comida que sabe a casa.",
+        "Platos boricuas de nuestra rotación semanal, hechos desde cero con nuestro propio sofrito. Ordena antes del viernes 8 PM, cocinamos todo el fin de semana y el lunes te llega a la puerta (martes en el Este de DFW) — o recógelo gratis. Sin contratos, sin suscripciones — comida que sabe a casa.",
       primaryCta: "Armar Mi Caja Semanal",
       secondaryCta: "Ordena por Chat",
       trustBadges: [
@@ -685,7 +720,7 @@ export const COPY = {
       ],
       cutoffLabel: "Cierre de Pedidos: Viernes 8:00 PM",
       slotsNote: "Solo cocinamos lo que podemos entregar fresco.",
-      cutoffNote: "¿Órdenes especiales o entregas entre semana? Coordínalas directo con el Chef por WhatsApp o chat.",
+      cutoffNote: "¿Órdenes especiales o entregas entre semana? Coordínalas directo con el Chef por WhatsApp al (787) 639-5503.",
     },
     boxPreview: {
       title: "Tu Caja Semanal Interactiva",
@@ -707,7 +742,7 @@ export const COPY = {
       remaining: (n: number) =>
         `Agrega ${n} ${n === 1 ? "plato más" : "platos más"} para completar tu caja`,
       checkoutCta: "Reservar Mi Caja",
-      deliveryNote: "Lun ventanas de 3h · Mar Este DFW · Pickup",
+      deliveryNote: "Lun ventanas de 3h · Mar Este DFW · Pickup gratis",
     },
     menuSection: {
       eyebrow: "Rotación Semanal Puertorriqueña",
@@ -727,6 +762,9 @@ export const COPY = {
       addOnsTitle: "Desayunos, Extras y de Temporada",
       addOnsBody: "Agrégalos a tu semana — dinos por chat o WhatsApp y el Chef los suma a tu orden.",
       addOnAsk: "Agregar a mi orden",
+      specialOrder: "Pedido especial",
+      specialOrderAsk: "Pedido especial — pregunta por WhatsApp",
+      specialOrderMessage: "¡Hola Chef! Quiero preguntar por un pedido especial de Volcán Mofongo.",
       seasonal: "De temporada",
       askPrice: "Pregunta por esta semana",
       extrasTitle: "Órdenes Especiales y a la Medida",
@@ -747,14 +785,10 @@ export const COPY = {
       ruleComboBody: "Cualquier 3 platos del menú, más impuestos.",
       ruleFour: "4 platos",
       ruleFourBody: "Combo de 3 + 1 plato a su precio individual, más impuestos.",
-      rulePlan: "Plan personalizado · 5 comidas",
-      rulePlanBody: "Un plan de 5 comidas hecho a tu medida, más impuestos.",
-      ruleProtein: "Plan extra proteína · 5 comidas",
-      ruleProteinBody: "Cinco comidas a tu gusto con porción de proteína más grande, más impuestos.",
-      rule7: "Plan personalizado · 7 comidas",
-      rule7Body: "Una semana completa de 7 comidas a tu manera, más impuestos.",
+      ruleFourExtra: "+ 1 plato",
+      customPlansCta: "Planes Personalizados — Cotiza por WhatsApp",
       ruleBoxes: "Cajas de 5 o 10",
-      ruleBoxesBody: "El mejor precio — mira la rotación semanal arriba.",
+      ruleBoxesBody: "5 comidas a $14.00/plato. 10 comidas: $140.00 menos $10.00 de descuento automático ($13.00/plato). Más impuestos y delivery según el área.",
       from: "Desde",
       perPlate: "/plato",
       thisWeek: "Esta semana",
@@ -780,7 +814,7 @@ export const COPY = {
         {
           day: "LUNES · MARTES ESTE DFW",
           title: "Entrega Fresca en Arlington y DFW",
-          desc: "La ruta del lunes va de 6:00 AM a 1:00 PM — escoge una ventana de 3 horas (ej. 8:00–11:00 AM o 11:00 AM–2:00 PM). Ruta del martes para el Este de DFW (Heath, Forney y cerca), o pasa a recoger. El envío varía según el área / código postal (se confirma al poner tu dirección o ZIP).",
+          desc: "La ruta del lunes va de 6:00 AM a 1:00 PM — escoge una ventana de 3 horas (ej. 8:00–11:00 AM o 11:00 AM–2:00 PM). Ruta del martes para el Este de DFW (Heath, Forney y cerca), o pickup gratis. Tarifa de delivery según el área o código postal (se confirma al poner tu dirección o ZIP).",
         },
         {
           day: "LUN – VIE",
@@ -796,28 +830,43 @@ export const COPY = {
         "Alimentamos oficinas, clínicas médicas, concesionarios de autos y celebraciones familiares en Arlington y DFW con bandejas generosas hechas en casa con amor.",
       cta: "Solicitar Cotización de Catering",
       chatCta: "Cotiza por Chat",
+      note: "Todos los paquetes de catering comienzan desde el precio indicado. El total final varía según la selección de proteínas, acompañamientos, estilo de servicio (bandejas o platos individuales) y zona de entrega. Escríbenos por WhatsApp al (787) 639-5503 para tu cotización exacta.",
       packages: [
         {
-          name: "Paquetes para Grupos Pequeños",
-          guests: "10 – 15 Personas",
-          price: "$160 para 10 · $235 para 15",
+          name: "Grupo Pequeño (10 personas)",
+          guests: "10 Personas",
+          price: cateringPrice("small-10", "es"),
           detail:
             "Arroz con gandules, pernil asado tierno y ensalada de papa cremosa — para equipos y reuniones familiares. Más impuestos y envío según el área.",
           highlight: true,
         },
         {
-          name: "Pernil Completo",
-          guests: "10 Personas",
-          price: "$320",
+          name: "Grupo Pequeño (15 personas)",
+          guests: "15 Personas",
+          price: cateringPrice("small-15", "es"),
           detail:
-            "Arroz, pernil asado tierno, ensalada de coditos cremosa, guineítos en escabeche y pollo al ajillo — la mesa boricua completa. Más impuestos y envío según el área.",
+            "Arroz con gandules, pernil asado tierno y ensalada de papa cremosa, en porción para 15. Más impuestos y envío según el área.",
         },
         {
-          name: "Paquete para Grupos Grandes",
-          guests: "50 – 60 Personas",
-          price: "$340",
+          name: "Grupo Mediano (25 personas)",
+          guests: "25 Personas",
+          price: cateringPrice("medium-25", "es"),
+          detail:
+            "Tú escoges las proteínas, acompañamientos y estilo de servicio, y el Chef te arma la cotización. Más impuestos y envío según el área.",
+        },
+        {
+          name: "Grupo Grande (50 personas)",
+          guests: "50 Personas",
+          price: cateringPrice("large-50", "es"),
           detail:
             "Pechuga tierna en salsa blanca cremosa con arroz con cilantro. Más impuestos y envío según el área.",
+        },
+        {
+          name: "Pernil (Catering)",
+          guests: "Cotización según el Grupo",
+          price: cateringPrice("pernil", "es"),
+          detail:
+            "Arroz, pernil asado tierno, ensalada de coditos cremosa y pollo al ajillo — la mesa boricua completa. Más impuestos y envío según el área.",
         },
         {
           name: "Almuerzos para Oficinas, Clínicas y Concesionarios",
@@ -874,7 +923,7 @@ export const COPY = {
       story:
         "Una cocina familiar puertorriqueña en Arlington, TX desde 2024. Cocinamos como nos enseñaron — sofrito de verdad, sin atajos, sin conservantes — para gente ocupada, familias y oficinas en todo DFW.",
       cutoffReminder:
-        "Pedidos semanales cierran el viernes a las 8:00 PM · Entrega fresca el lunes en Arlington y DFW (martes en el Este de DFW) · Disponible para recoger.",
+        "Pedidos semanales cierran el viernes a las 8:00 PM · Entrega fresca el lunes en Arlington y DFW (martes en el Este de DFW) · Pickup gratis disponible.",
       rights: "Todos los derechos reservados.",
     },
     chat: {

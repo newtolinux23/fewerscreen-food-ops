@@ -2,7 +2,7 @@ import { EMPTY_ATTRIBUTION, normalizeSrc, type Attribution } from "@/lib/attribu
 import { WEEKLY_MENU } from "@/data/storefront";
 import {
   TENANT,
-  tierPriceCents,
+  tierTotal,
   type MofongoProtein,
   type OrderType,
 } from "@/lib/tenant";
@@ -82,8 +82,8 @@ export function validateOrder(body: unknown): Result<PricedOrder> {
   if (type === "weekly_prep") {
     const bx = (b.box ?? {}) as Record<string, unknown>;
     const tierSize = Number(bx.tierSize);
-    const unit = tierPriceCents(tierSize);
-    if (!unit) return { ok: false, error: "invalid_tier" };
+    const price = tierTotal(tierSize);
+    if (!price) return { ok: false, error: "invalid_tier" };
     const rawItems = Array.isArray(bx.items) ? bx.items : [];
     const items: OrderItem[] = [];
     for (const it of rawItems) {
@@ -98,7 +98,7 @@ export function validateOrder(body: unknown): Result<PricedOrder> {
     const total = items.reduce((a, i) => a + i.qty, 0);
     if (total !== tierSize) return { ok: false, error: "box_incomplete" };
     box = { tierSize: tierSize as 5 | 10, items };
-    subtotalCents = unit * tierSize;
+    subtotalCents = price.subtotalCents;
   }
 
   const mp = b.mofongoProtein;

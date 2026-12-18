@@ -57,7 +57,7 @@ export const metadata: Metadata = {
         url: TENANT.media.ogImage,
         width: 1200,
         height: 630,
-        alt: "Volcan Mofongo with beef, chicken and shrimp — The Chef By The Cooper, Arlington TX",
+        alt: "Volcan Mofongo (special order) with beef, chicken and shrimp — The Chef By The Cooper, Arlington TX",
         type: "image/jpeg",
       },
     ],

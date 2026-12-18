@@ -16,6 +16,7 @@ import {
   BOX_TIERS,
   COPY,
   WEEKLY_MENU,
+  builderQuote,
   whatsappHref,
   type BoxTierSize,
   type Locale,
@@ -88,7 +89,7 @@ export function HeroMealBox3D({
   const activeTier = BOX_TIERS.find((tier) => tier.size === tierSize) ?? BOX_TIERS[0];
   const progressPct = Math.min(100, Math.round((totalSelected / tierSize) * 100));
   const remaining = Math.max(0, tierSize - totalSelected);
-  const estimatedTotal = (Math.max(totalSelected, tierSize) * activeTier.pricePerMeal).toFixed(2);
+  const quote = builderQuote(boxItems, tierSize, locale);
 
   // Visual slots in the 3D tray (show up to 15 compactly: 5-col grid)
   const slotIndices = Array.from({ length: tierSize }, (_, i) => i);
@@ -124,16 +125,16 @@ export function HeroMealBox3D({
             <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
               <Sparkles className="h-3.5 w-3.5" />
               {t.title}
-            </p>
+            </p>{" "}
             <p className="mt-0.5 text-xs text-paper/70">{t.subtitle}</p>
-          </div>
+          </div>{" "}
           <div className="rounded-xl border border-accent/35 bg-accent/12 px-2.5 py-1 text-right">
             <div className="font-mono text-sm font-bold text-accent">
               ${activeTier.pricePerMeal.toFixed(2)}
-            </div>
+            </div>{" "}
             <div className="text-[10px] text-paper/70">{t.perMeal}</div>
           </div>
-        </div>
+        </div>{" "}
 
         {/* 5 / 10 Tier Selector + 15+ custom combo with animated active pill */}
         <div
@@ -164,7 +165,7 @@ export function HeroMealBox3D({
                 )}
                 <span className="relative z-10 block text-xs font-bold sm:text-sm">
                   {tier[locale].label}
-                </span>
+                </span>{" "}
                 <span
                   className={`relative z-10 block text-[10px] font-medium ${
                     active ? "text-ink/80" : "text-accent"
@@ -174,7 +175,7 @@ export function HeroMealBox3D({
                     ? locale === "es"
                       ? `Ahorra $${tier.savingsDollars.toFixed(0)}`
                       : `Save $${tier.savingsDollars.toFixed(0)}`
-                    : `$${tier.pricePerMeal.toFixed(2)}`}
+                    : `$${tier.pricePerMeal.toFixed(2)}`}{" "}
                 </span>
               </button>
             );
@@ -184,10 +185,10 @@ export function HeroMealBox3D({
             onClick={onCustomCombo}
             className="relative rounded-xl px-2 py-2 text-center text-paper/75 transition-colors hover:text-paper"
           >
-            <span className="relative z-10 block text-xs font-bold sm:text-sm">{t.customTier}</span>
+            <span className="relative z-10 block text-xs font-bold sm:text-sm">{t.customTier}</span>{" "}
             <span className="relative z-10 block text-[10px] font-medium text-accent">{t.customTierSub}</span>
           </button>
-        </div>
+        </div>{" "}
 
         {/* 3D Isometric Insulated Meal Box Tray Preview */}
         <div
@@ -200,12 +201,12 @@ export function HeroMealBox3D({
           <div className="mb-3 flex items-center justify-between text-[11px]">
             <span className="font-mono font-semibold text-paper/90">
               {totalSelected} / {tierSize} {t.slotsFilled}
-            </span>
+            </span>{" "}
             <span className="font-mono text-accent">
               ${activeTier.pricePerMeal.toFixed(2)}
               {t.perMeal}
             </span>
-          </div>
+          </div>{" "}
 
           {/* Animated 3D tray slots */}
           <div className="grid grid-cols-5 gap-2">
@@ -257,7 +258,7 @@ export function HeroMealBox3D({
                 </div>
               );
             })}
-          </div>
+          </div>{" "}
 
           {/* Smooth progress bar */}
           <div className="mt-3.5">
@@ -274,7 +275,7 @@ export function HeroMealBox3D({
                       : "linear-gradient(90deg, var(--color-heat), var(--color-accent))",
                 }}
               />
-            </div>
+            </div>{" "}
             <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
               <span
                 className={
@@ -291,14 +292,14 @@ export function HeroMealBox3D({
                 ) : (
                   t.remaining(remaining)
                 )}
-              </span>
+              </span>{" "}
               <span className="hidden items-center gap-1 text-[10px] font-medium text-accent sm:inline-flex">
                 <Truck className="h-3 w-3" />
                 {t.deliveryNote}
               </span>
             </div>
           </div>
-        </div>
+        </div>{" "}
 
         {/* Actions footer */}
         <div
@@ -313,7 +314,7 @@ export function HeroMealBox3D({
             >
               <Sparkles className="h-3.5 w-3.5 text-accent" />
               {t.autoFill}
-            </button>
+            </button>{" "}
             {totalSelected > 0 && (
               <button
                 type="button"
@@ -325,27 +326,27 @@ export function HeroMealBox3D({
                 {t.clear}
               </button>
             )}
-          </div>
+          </div>{" "}
 
           <button
             type="button"
             onClick={onCheckoutClick}
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-bold tracking-wide text-ink shadow-[0_10px_25px_color-mix(in_srgb,var(--color-brand)_22%,transparent)] transition hover:bg-brand-dark active:scale-[0.98] sm:flex-none"
           >
-            <span>{t.checkoutCta}</span>
+            <span>{t.checkoutCta}</span>{" "}
             <span className="rounded-md bg-ink/12 px-1.5 py-0.5 font-mono text-[11px]">
-              ${estimatedTotal}
+              {quote.total}
             </span>
           </button>
-        </div>
-        <p className="relative mt-2 text-right text-[10px] text-paper/60">{t.taxNote}</p>
+        </div>{" "}
+        <p className="relative mt-2 text-right text-[10px] text-paper/60">{quote.note}</p>{" "}
 
         {/* Flexible counts: 1–4 singles or e.g. 7 meals, via chat / WhatsApp */}
         <div
           style={{ transform: prefersReduced ? undefined : "translateZ(22px)" }}
           className="relative mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper/12 bg-paper/[0.04] px-3 py-2.5 text-[11px]"
         >
-          <span className="text-paper/80">{t.flexibleTitle}</span>
+          <span className="text-paper/80">{t.flexibleTitle}</span>{" "}
           <span className="flex items-center gap-1.5">
             <button
               type="button"
@@ -354,7 +355,7 @@ export function HeroMealBox3D({
             >
               <MessageCircle className="h-3 w-3 text-accent" />
               {t.flexibleChat}
-            </button>
+            </button>{" "}
             <a
               href={whatsappHref(t.flexibleMessage)}
               target="_blank"

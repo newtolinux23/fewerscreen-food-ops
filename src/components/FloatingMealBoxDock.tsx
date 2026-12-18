@@ -8,6 +8,7 @@ import {
   BOX_TIERS,
   COPY,
   WEEKLY_MENU,
+  builderQuote,
   type BoxTierSize,
   type Locale,
 } from "@/data/storefront";
@@ -39,7 +40,7 @@ export function FloatingMealBoxDock({
   const totalCount = Object.values(boxItems).reduce((a, b) => a + b, 0);
   const activeTier = BOX_TIERS.find((t) => t.size === tierSize) ?? BOX_TIERS[0];
   const pct = Math.min(100, Math.round((totalCount / tierSize) * 100));
-  const estTotal = (Math.max(totalCount, tierSize) * activeTier.pricePerMeal).toFixed(2);
+  const quote = builderQuote(boxItems, tierSize, locale);
   const t = COPY[locale].boxPreview;
 
   return (
@@ -185,8 +186,8 @@ export function FloatingMealBoxDock({
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-bold text-ink shadow-md transition hover:bg-brand-dark active:scale-[0.98]"
               >
                 {totalCount >= tierSize && <Check className="h-3.5 w-3.5 text-ink" />}
-                <span className="hidden sm:inline">{t.checkoutCta}</span>
-                <span className="font-mono">${estTotal}</span>
+                <span className="hidden sm:inline">{t.checkoutCta}</span>{" "}
+                <span className="font-mono">{quote.total}</span>
               </button>
             </div>
           </div>

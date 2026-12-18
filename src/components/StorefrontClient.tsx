@@ -30,6 +30,7 @@ import {
   BRAND_CONTACT,
   COPY,
   WEEKLY_MENU,
+  builderQuote,
   distributePlates,
   whatsappHref,
   windowLabel,
@@ -127,7 +128,29 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
 
   const totalCount = Object.values(boxItems).reduce((a, b) => a + b, 0);
   const activeTier = BOX_TIERS.find((tier) => tier.size === tierSize) ?? BOX_TIERS[0];
-  const estimatedTotal = (Math.max(totalCount, tierSize) * activeTier.pricePerMeal).toFixed(2);
+  const quote = builderQuote(boxItems, tierSize, locale);
+
+  /** 5 or 10 plates: weekly box checkout. 1–4 plates: a special order carrying the picked plates and total. */
+  function handleConfirmBox() {
+    setCheckoutOpen(false);
+    const es = locale === "es";
+    if (quote.count > 0 && quote.boxSize === null) {
+      const plates = WEEKLY_MENU.filter((p) => boxItems[p.id])
+        .map((p) => `${boxItems[p.id]}x ${p[locale].name}`)
+        .join(", ");
+      const summary = `${quote.count} ${quote.count === 1 ? (es ? "plato" : "plate") : es ? "platos" : "plates"}: ${plates} · ${quote.total} ${es ? "+ impuestos" : "+ tax"} · ${windowLabel(selectedWindow, locale)}`;
+      handleOpenChatWithPrompt(`${es ? "Orden especial" : "Special order"}: ${summary}`);
+      return;
+    }
+    // Exactly 5 plates is a 5-meal box even if the 10 tab is selected.
+    const tier = (quote.count === 5 && BOX_TIERS.find((b) => b.size === 5)) || activeTier;
+    setTierSize(tier.size);
+    handleOpenChatWithPrompt(
+      es
+        ? `Quiero confirmar mi caja semanal ${tier.es.label} · ${selectedWindow}`
+        : `Confirm my weekly box ${tier.en.label} · ${selectedWindow}`
+    );
+  }
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -137,16 +160,16 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
           <a href="#top" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand to-brand-dark text-ink shadow-md">
               <Flame className="h-5 w-5 fill-current" />
-            </span>
+            </span>{" "}
             <span className="leading-none">
               <span className="block font-serif text-base font-bold tracking-tight text-paper sm:text-lg">
                 {t.brand}
-              </span>
+              </span>{" "}
               <span className="hidden text-[10px] uppercase tracking-[0.14em] text-brand lg:block">
                 {t.brandSub}
               </span>
             </span>
-          </a>
+          </a>{" "}
 
           <nav
             aria-label="Primary navigation"
@@ -154,16 +177,16 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
           >
             <a href="#menu" className="transition hover:text-brand">
               {t.nav.menu}
-            </a>
+            </a>{" "}
             <a href="#full-menu" className="transition hover:text-brand">
               {t.nav.prices}
-            </a>
+            </a>{" "}
             <a href="#how-it-works" className="transition hover:text-brand">
               {t.nav.howItWorks}
-            </a>
+            </a>{" "}
             <a href="#catering" className="transition hover:text-brand">
               {t.nav.catering}
-            </a>
+            </a>{" "}
             {TENANT.content.reviewsConfirmed && (
               <a href="#reviews" className="transition hover:text-brand">
                 {t.nav.reviews}
@@ -188,7 +211,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 }`}
               >
                 EN
-              </button>
+              </button>{" "}
               <button
                 type="button"
                 onClick={() => setLocale("es")}
@@ -200,7 +223,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
               >
                 ES
               </button>
-            </div>
+            </div>{" "}
 
             <a
               href="#menu"
@@ -210,7 +233,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
             </a>
           </div>
         </div>
-      </header>
+      </header>{" "}
 
       <main id="top">
         {/* HERO SECTION: Ambient Video + Scrim + Countdown + 3D Meal Box */}
@@ -228,7 +251,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 {t.hero.eyebrow}
-              </m.div>
+              </m.div>{" "}
 
               <m.h1
                 initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 22 }}
@@ -240,7 +263,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 <span className="bg-gradient-to-r from-accent via-accent-soft to-brand bg-clip-text text-transparent">
                   {t.hero.headlineAccent}
                 </span>
-              </m.h1>
+              </m.h1>{" "}
 
               <m.p
                 initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 22 }}
@@ -252,12 +275,12 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 <span className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2.5">
                   <span className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">
                     {t.hero.signature}
-                  </span>
+                  </span>{" "}
                   <span className="font-serif text-base italic text-paper/90 sm:text-lg">
                     {t.hero.slogan}
                   </span>
                 </span>
-              </m.p>
+              </m.p>{" "}
 
               <m.p
                 initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 22 }}
@@ -266,7 +289,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 className="mt-5 max-w-xl text-base leading-relaxed text-paper/85 sm:text-lg"
               >
                 {t.hero.subhead}
-              </m.p>
+              </m.p>{" "}
 
               {/* CTAs */}
               <m.div
@@ -281,7 +304,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 >
                   {t.hero.primaryCta}
                   <ArrowDownRight className="h-4 w-4" />
-                </a>
+                </a>{" "}
                 <button
                   type="button"
                   onClick={() => setChatOpen(true)}
@@ -290,7 +313,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                   <ChefHat className="h-4 w-4 text-accent" />
                   {t.hero.secondaryCta}
                 </button>
-              </m.div>
+              </m.div>{" "}
 
               {/* Trust Strip */}
               <m.div
@@ -302,10 +325,10 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 {t.hero.trustBadges.map((badge) => (
                   <span key={badge} className="inline-flex items-center gap-1.5">
                     <ShieldCheck className="h-3.5 w-3.5 text-accent" />
-                    {badge}
+                    {badge}{" "}
                   </span>
                 ))}
-              </m.div>
+              </m.div>{" "}
 
               {/* Smooth Animated Friday 8 PM Cutoff Countdown */}
               <m.div
@@ -326,7 +349,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                   )}
                 />
               </m.div>
-            </div>
+            </div>{" "}
 
             {/* Interactive 3D Meal Box Centerpiece Column */}
             <m.div
@@ -354,7 +377,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
               />
             </m.div>
           </div>
-        </section>
+        </section>{" "}
 
         {/* 5-PLATE 3D WEEKLY MENU */}
         <WeeklyMenuSection
@@ -391,22 +414,22 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-brand to-brand-dark text-ink">
                 <Flame className="h-4 w-4 fill-current" />
-              </span>
+              </span>{" "}
               <span className="font-serif text-xl font-bold">{t.brand}</span>
-            </div>
+            </div>{" "}
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-paper/75">
               {t.footer.story}
-            </p>
+            </p>{" "}
             <p className="mt-3 font-mono text-xs text-accent">
               {t.footer.cutoffReminder}
             </p>
-          </div>
+          </div>{" "}
 
           <div className="space-y-2.5 text-sm text-paper/80 md:col-span-5 md:text-right">
             <div className="inline-flex items-center gap-2 md:justify-end">
               <MapPin className="h-4 w-4 text-accent" />
               <span>{BRAND_CONTACT.location}</span>
-            </div>
+            </div>{" "}
             <div className="flex flex-col gap-2 md:items-end">
               <a
                 href={BRAND_CONTACT.phoneHref}
@@ -414,14 +437,14 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
               >
                 <Phone className="h-4 w-4 text-accent" />
                 <span>{BRAND_CONTACT.phone}</span>
-              </a>
+              </a>{" "}
               <a
                 href={`mailto:${BRAND_CONTACT.email}`}
                 className="inline-flex items-center gap-2 transition hover:text-brand"
               >
                 <Mail className="h-4 w-4 text-accent" />
                 <span>{BRAND_CONTACT.email}</span>
-              </a>
+              </a>{" "}
               <a
                 href={BRAND_CONTACT.instagramHref}
                 target="_blank"
@@ -431,10 +454,10 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 <Instagram className="h-4 w-4 text-accent" />
                 <span>{BRAND_CONTACT.instagram}</span>
               </a>
-            </div>
+            </div>{" "}
             <p className="pt-2 text-xs text-paper/70">
               © {new Date().getFullYear()} {BRAND_CONTACT.name} ({BRAND_CONTACT.domain}).{" "}
-              {t.footer.rights}
+              {t.footer.rights}{" "}
             </p>
           </div>
         </div>
@@ -496,28 +519,28 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 className="absolute right-4 top-4 rounded-xl p-1.5 text-ink/60 hover:bg-ink/10"
               >
                 <X className="h-5 w-5" />
-              </button>
+              </button>{" "}
 
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand/25 text-ground">
                 <CheckCircle2 className="h-6 w-6" />
-              </div>
+              </div>{" "}
 
               <h3 className="mt-4 font-serif text-2xl font-semibold">
                 {locale === "es" ? "Reserva Tu Caja" : "Reserve Your Box"}
-              </h3>
+              </h3>{" "}
               <p className="mt-1.5 text-sm text-ink/75">
                 {locale === "es"
-                  ? `${activeTier.es.label} (${totalCount}/${tierSize} platos seleccionados) · Sin contratos ni suscripciones.`
-                  : `${activeTier.en.label} (${totalCount}/${tierSize} plates selected) · No contracts, no subscriptions.`}
-              </p>
+                  ? `${quote.boxSize === null ? `${totalCount} ${totalCount === 1 ? "plato seleccionado" : "platos seleccionados"}` : `${activeTier.es.label} (${totalCount}/${tierSize} platos seleccionados)`} · Sin contratos ni suscripciones.`
+                  : `${quote.boxSize === null ? `${totalCount} ${totalCount === 1 ? "plate" : "plates"} selected` : `${activeTier.en.label} (${totalCount}/${tierSize} plates selected)`} · No contracts, no subscriptions.`}
+              </p>{" "}
 
               {/* Delivery window / Tuesday East DFW / Pickup selector */}
               <div className="mt-4">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/65">
                   {locale === "es"
-                    ? `Entrega o pickup · ruta del lunes ${TENANT.ordering.routeHours}`
-                    : `Delivery or pickup · Monday route ${TENANT.ordering.routeHours}`}
-                </p>
+                    ? `Entrega o pickup gratis · ruta del lunes ${TENANT.ordering.routeHours}`
+                    : `Delivery or free pickup · Monday route ${TENANT.ordering.routeHours}`}
+                </p>{" "}
                 <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {WINDOWS.map((win) => {
                     const active = selectedWindow === win;
@@ -537,84 +560,77 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                     );
                   })}
                 </div>
-              </div>
+              </div>{" "}
 
               <div className="mt-4 rounded-2xl border border-ink/10 bg-surface p-4 text-xs">
                 <div className="flex justify-between py-1">
                   <span className="text-ink/70">
                     {locale === "es" ? "Cierre de pedidos" : "Order cutoff"}
-                  </span>
+                  </span>{" "}
                   <span className="font-mono font-bold text-ground">
                     {locale === "es" ? "Viernes 8:00 PM" : "Friday 8:00 PM"}
                   </span>
-                </div>
+                </div>{" "}
                 <div className="flex justify-between py-1">
                   <span className="text-ink/70">
                     {locale === "es" ? "Entrega" : "Delivery"}
-                  </span>
+                  </span>{" "}
                   <span className="font-mono font-semibold text-ink">
                     {windowLabel(selectedWindow, locale)}
                   </span>
-                </div>
+                </div>{" "}
                 <div className="py-1">
                   <div className="flex justify-between gap-3">
                     <span className="text-ink/70">
                       {locale === "es" ? "Envío" : "Delivery fee"}
-                    </span>
+                    </span>{" "}
                     <span className="text-right font-medium text-ink">
                       {selectedWindow === TENANT.ordering.pickupWindow
                         ? locale === "es"
-                          ? "Pickup — sin envío"
-                          : "Pickup — no delivery fee"
+                          ? "Pickup gratis — sin envío"
+                          : "Free pickup — no delivery fee"
                         : locale === "es"
-                          ? "Varía según el área / ZIP"
+                          ? "Según el área o código postal"
                           : "Varies by area / ZIP code"}
                     </span>
-                  </div>
+                  </div>{" "}
                   {selectedWindow !== TENANT.ordering.pickupWindow && (
                     <ul className="mt-1.5 space-y-0.5 text-[11px] text-ink/65">
                       {TENANT.ordering.deliveryZones.map((z) => (
                         <li key={z.id} className="flex justify-between gap-3">
-                          <span>{locale === "es" ? z.labelEs : z.label}</span>
-                          <span className="font-mono">{zoneRate(z)}</span>
+                          <span>{locale === "es" ? z.labelEs : z.label}</span>{" "}
+                          <span className="font-mono">{zoneRate(z)}</span>{" "}
                         </li>
                       ))}
                       <li>
                         {locale === "es"
                           ? "Se confirma cuando pones tu dirección o ZIP."
-                          : "Confirmed when you enter your address or ZIP."}
+                          : "Confirmed when you enter your address or ZIP."}{" "}
                       </li>
                     </ul>
                   )}
-                </div>
+                </div>{" "}
                 <div className="mt-1 flex justify-between border-t border-ink/10 pt-2">
                   <span className="font-semibold">
                     {locale === "es" ? "Subtotal de platos" : "Meal subtotal"}
-                  </span>
+                  </span>{" "}
                   <span className="font-mono text-sm font-bold text-ink">
-                    ${estimatedTotal}{" "}
-                    <span className="text-[10px] font-medium text-ink/60">{t.boxPreview.taxNote}</span>
+                    {quote.total}
                   </span>
-                </div>
-              </div>
+                </div>{" "}
+                <p className="text-right text-[10px] font-medium text-ink/60">{quote.note}</p>
+              </div>{" "}
 
               <div className="mt-5 flex flex-col gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setCheckoutOpen(false);
-                    handleOpenChatWithPrompt(
-                      locale === "es"
-                        ? `Quiero confirmar mi caja semanal ${activeTier.es.label} · ${selectedWindow}`
-                        : `Confirm my weekly box ${activeTier.en.label} · ${selectedWindow}`
-                    );
-                  }}
+                  onClick={handleConfirmBox}
                   className="w-full rounded-2xl bg-brand py-3 text-sm font-bold text-ink shadow-md transition hover:bg-brand-dark"
                 >
                   {locale === "es"
                     ? "Continuar: dirección y detalles"
                     : "Continue: Address & Details"}
-                </button>
+                </button>{" "}
                 <button
                   type="button"
                   onClick={() => setCheckoutOpen(false)}

@@ -21,14 +21,14 @@ export function HowTheWeekWorks({ locale }: { locale: Locale }) {
         <Reveal className="mx-auto max-w-2xl text-center">
           <span className="inline-flex items-center rounded-full border border-brand/35 bg-brand/12 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.16em] text-brand">
             {t.eyebrow}
-          </span>
+          </span>{" "}
           <h2 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-paper sm:text-5xl">
             {t.title}
-          </h2>
+          </h2>{" "}
           <p className="mt-3 text-base leading-relaxed text-paper/75 sm:text-lg">
             {t.subtitle}
           </p>
-        </Reveal>
+        </Reveal>{" "}
 
         {/* Horizontal connecting rail on desktop */}
         <div className="relative mt-14">
@@ -46,22 +46,22 @@ export function HowTheWeekWorks({ locale }: { locale: Locale }) {
                     <div className="flex items-center justify-between">
                       <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-brand to-brand-dark text-ink shadow-[0_10px_25px_color-mix(in_srgb,var(--color-brand)_22%,transparent)]">
                         <Icon className="h-5 w-5" />
-                      </div>
+                      </div>{" "}
                       <span className="font-mono text-xs font-bold text-paper/35">
                         0{index + 1}
                       </span>
-                    </div>
+                    </div>{" "}
 
                     <p className="mt-5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-brand">
                       {step.day}
-                    </p>
+                    </p>{" "}
                     <h3 className="mt-2 font-serif text-xl font-semibold text-paper">
                       {step.title}
-                    </h3>
+                    </h3>{" "}
                     <p className="mt-2.5 text-sm leading-relaxed text-paper/72">
                       {step.desc}
                     </p>
-                  </div>
+                  </div>{" "}
                 </StaggerItem>
               );
             })}

@@ -12,6 +12,7 @@ Multi-tenant meal-prep storefront + kitchen ops. Tenant #1: **The Chef By The Co
 ```bash
 npm run dev          # local Next dev
 npm run typecheck    # tsc --noEmit
+npm test             # pricing rules + copy checks
 npm run build        # next build
 npm run preview      # OpenNext build + local workerd preview
 npm run deploy       # OpenNext build + wrangler deploy
@@ -20,6 +21,8 @@ npm run deploy       # OpenNext build + wrangler deploy
 ## Layout
 - `tenants/<id>.json` — tenant config: contact, pricing (cents), cutoff, Monday windows, domains, attribution keys, media flags. **Single source of truth.** Read via `src/lib/tenant.ts`.
 - `src/data/storefront.ts` — menu + bilingual copy (EN/ES). Prices/contact come from tenant config.
+- `src/lib/pricing.ts` — `quotePlates()`: official price for 1–10 plates (singles, 3-plate combo, combo + 1, 5 box, 10 box − $10). Used by the builder; box totals shared with `validateOrder()` via `tierTotal()`.
+- Dish photos: one path per dish, `public/images/menu/<dish-id>.jpg`. `next.config.ts` lists the files at build time; a missing file shows "Photo coming soon".
 - `src/components/BilingualAIChatDrawer.tsx` — scripted (not LLM) bilingual ordering chat. Slot-filling intake per order path:
   - `weekly_prep`: box → Volcan Mofongo protein (if in box) → mods/allergies → Monday window → address → name+phone → review → `/api/checkout`
   - `special_order`: details → (mofongo) → mods → when → address → contact → `/api/orders`

@@ -7,7 +7,9 @@ import {
   COPY,
   FULL_MENU,
   INDIVIDUAL_PRICING,
+  WHATSAPP_URL,
   WEEKLY_MENU,
+  dishPhoto,
   platePrice,
   type Locale,
 } from "@/data/storefront";
@@ -23,18 +25,13 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 /** Official price list: pricing rules + every dish with its sides and individual price. */
 export function FullMenuSection({ locale, onOpenChatWithPrompt }: FullMenuSectionProps) {
   const t = COPY[locale].catalog;
-  const box5 = BOX_TIERS.find((b) => b.size === 5);
+  const boxPrices = BOX_TIERS.map((b) => money(b.size * b.pricePerMeal)).join(" / ");
 
   const rules: { title: string; price: string; body: string; highlight?: boolean }[] = [
     { title: t.ruleSingles, price: `${t.from} ${money(INDIVIDUAL_PRICING.minPlate)}`, body: t.ruleSinglesBody },
     { title: t.ruleCombo, price: money(INDIVIDUAL_PRICING.combo3), body: t.ruleComboBody },
-    { title: t.ruleFour, price: `${money(INDIVIDUAL_PRICING.combo3)} + 1`, body: t.ruleFourBody },
-    { title: t.rulePlan, price: money(INDIVIDUAL_PRICING.customPlan5), body: t.rulePlanBody },
-    { title: t.ruleProtein, price: money(INDIVIDUAL_PRICING.extraProtein5), body: t.ruleProteinBody },
-    { title: t.rule7, price: money(INDIVIDUAL_PRICING.plan7), body: t.rule7Body },
-    ...(box5
-      ? [{ title: t.ruleBoxes, price: `${money(box5.pricePerMeal)}${t.perPlate}`, body: t.ruleBoxesBody, highlight: true }]
-      : []),
+    { title: t.ruleFour, price: `${money(INDIVIDUAL_PRICING.combo3)} ${t.ruleFourExtra}`, body: t.ruleFourBody },
+    { title: t.ruleBoxes, price: boxPrices, body: t.ruleBoxesBody, highlight: true },
   ];
 
   return (
@@ -44,16 +41,16 @@ export function FullMenuSection({ locale, onOpenChatWithPrompt }: FullMenuSectio
           <span className="inline-flex items-center gap-2 rounded-full border border-ground/25 bg-brand/25 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.16em] text-ground">
             <Receipt className="h-3.5 w-3.5" />
             {t.eyebrow}
-          </span>
+          </span>{" "}
           <h2 id="full-menu-title" className="mt-4 font-serif text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
             {t.title}
-          </h2>
+          </h2>{" "}
           <p className="mt-3 text-base leading-relaxed text-ink/75 sm:text-lg">{t.subtitle}</p>
-        </Reveal>
+        </Reveal>{" "}
 
         {/* Pricing rules */}
         <Reveal delay={0.06} className="mt-10">
-          <h3 className="text-xs font-bold uppercase tracking-[0.15em] text-ground">{t.rulesTitle}</h3>
+          <h3 className="text-xs font-bold uppercase tracking-[0.15em] text-ground">{t.rulesTitle}</h3>{" "}
           <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {rules.map((r) => (
               <li
@@ -62,26 +59,36 @@ export function FullMenuSection({ locale, onOpenChatWithPrompt }: FullMenuSectio
                   r.highlight ? "border-ground bg-ground text-paper" : "border-ink/10 bg-paper text-ink"
                 }`}
               >
-                <span className="text-xs font-semibold uppercase tracking-wider opacity-80">{r.title}</span>
+                <span className="text-xs font-semibold uppercase tracking-wider opacity-80">{r.title}</span>{" "}
                 <span className={`mt-1 font-mono text-xl font-bold ${r.highlight ? "text-accent" : "text-ground"}`}>
                   {r.price}
-                </span>
-                <span className="mt-1.5 text-sm leading-snug opacity-80">{r.body}</span>
+                </span>{" "}
+                <span className="mt-1.5 text-sm leading-snug opacity-80">{r.body}</span>{" "}
               </li>
             ))}
           </ul>
-        </Reveal>
+          <a
+            href={WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-brand px-5 py-3.5 text-sm font-bold text-ink transition hover:bg-brand-dark"
+          >
+            <MessageCircle className="h-4 w-4" />
+            {t.customPlansCta}
+          </a>
+        </Reveal>{" "}
 
         {/* Dish list */}
         <Reveal delay={0.1} className="mt-12">
           <ul className="grid grid-cols-1 gap-x-10 lg:grid-cols-2">
             {FULL_MENU.map((dish) => {
               const price = platePrice(dish.id);
+              const photo = dishPhoto(dish.id);
               return (
                 <li key={dish.id} className="flex items-start gap-4 border-b border-ink/10 py-4">
-                  {dish.image && (
+                  {photo && (
                     <img
-                      src={dish.image}
+                      src={photo}
                       alt={dish.name}
                       loading="lazy"
                       decoding="async"
@@ -90,20 +97,20 @@ export function FullMenuSection({ locale, onOpenChatWithPrompt }: FullMenuSectio
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <h3 className="font-serif text-lg font-semibold leading-snug text-ink">{dish.name}</h3>
+                      <h3 className="font-serif text-lg font-semibold leading-snug text-ink">{dish.name}</h3>{" "}
                       {IN_ROTATION.has(dish.id) && (
                         <span className="rounded-full bg-brand/35 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ground">
                           {t.thisWeek}
                         </span>
                       )}
-                    </div>
+                    </div>{" "}
                     {locale === "en" && dish.name !== dish.en.gloss && (
-                      <p className="text-xs font-medium text-ink/55">{dish.en.gloss}</p>
+                      <p className="text-xs font-medium text-ink/55">{dish.en.gloss}{" "}</p>
                     )}
                     <p className="mt-1 text-sm leading-snug text-ink/75">{dish[locale].sides}</p>
-                  </div>
+                  </div>{" "}
                   <div className="flex shrink-0 flex-col items-end gap-2">
-                    {price !== null && <span className="font-mono text-base font-bold text-ground">{money(price)}</span>}
+                    {price !== null && <span className="font-mono text-base font-bold text-ground">{money(price)}</span>}{" "}
                     <button
                       type="button"
                       aria-label={`${t.orderAria} ${dish.name}`}
@@ -117,7 +124,7 @@ export function FullMenuSection({ locale, onOpenChatWithPrompt }: FullMenuSectio
                       <MessageCircle className="h-3 w-3" />
                       {t.order}
                     </button>
-                  </div>
+                  </div>{" "}
                 </li>
               );
             })}

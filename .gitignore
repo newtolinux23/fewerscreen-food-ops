@@ -34,3 +34,10 @@ cloudflare-env.d.ts
 
 # DNS backups (may include verification tokens)
 dns-backup-*.json
+
+# Square / sales exports (customer names, card digits). Repo is public: never commit.
+sales*.csv
+square-*.xlsx
+
+# Internal pricing documents
+*.pdf

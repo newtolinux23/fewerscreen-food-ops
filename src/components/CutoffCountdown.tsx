@@ -68,7 +68,7 @@ function AnimatedDigitCell({ value, label }: { value: string; label: string }) {
             {value}
           </m.span>
         </AnimatePresence>
-      </div>
+      </div>{" "}
       <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-paper/65">
         {label}
       </span>
@@ -115,7 +115,7 @@ export function CutoffCountdown({
         <span className="inline-flex items-center gap-1.5 font-semibold tracking-wide text-accent">
           <Clock className="h-3.5 w-3.5" />
           {label}
-        </span>
+        </span>{" "}
         <span className="inline-flex items-center gap-1.5 rounded-full bg-heat/30 px-2.5 py-0.5 text-[11px] font-medium text-paper">
           <span className="relative flex h-2 w-2">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-heat opacity-75 motion-reduce:animate-none" />
@@ -123,34 +123,34 @@ export function CutoffCountdown({
           </span>
           LIVE
         </span>
-      </div>
+      </div>{" "}
 
       <div className="flex items-center justify-between gap-2">
         <AnimatedDigitCell
           value={timeLeft ? pad2(timeLeft.days) : "--"}
           label={units.d}
         />
-        <span className="pb-4 font-mono text-lg text-accent/70">:</span>
+        <span className="pb-4 font-mono text-lg text-accent/70">:</span>{" "}
         <AnimatedDigitCell
           value={timeLeft ? pad2(timeLeft.hours) : "--"}
           label={units.h}
         />
-        <span className="pb-4 font-mono text-lg text-accent/70">:</span>
+        <span className="pb-4 font-mono text-lg text-accent/70">:</span>{" "}
         <AnimatedDigitCell
           value={timeLeft ? pad2(timeLeft.minutes) : "--"}
           label={units.m}
         />
-        <span className="pb-4 font-mono text-lg text-accent/70">:</span>
+        <span className="pb-4 font-mono text-lg text-accent/70">:</span>{" "}
         <AnimatedDigitCell
           value={timeLeft ? pad2(timeLeft.seconds) : "--"}
           label={units.s}
         />
-      </div>
+      </div>{" "}
 
       <p className="inline-flex items-center gap-1 text-[11px] text-paper/75">
         <Flame className="h-3 w-3 shrink-0 text-heat" />
         {slotsNote}
-      </p>
+      </p>{" "}
       {note && (
         <a
           href={noteHref}

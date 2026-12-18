@@ -113,7 +113,8 @@
     },
     {
       "size": 10,
-      "pricePerMealCents": 1300
+      "pricePerMealCents": 1400,
+      "discountCents": 1000
     }
   ],
   "mofongoProteins": [
@@ -164,12 +165,6 @@
   },
   "addOns": [
     {
-      "id": "guineitos-escabeche",
-      "priceCents": 500,
-      "unit": "order",
-      "seasonal": false
-    },
-    {
       "id": "coquito",
       "priceCents": 3000,
       "unit": "bottle",
@@ -180,44 +175,51 @@
     "minGuests": 10,
     "packages": [
       {
-        "id": "fiesta-10",
+        "id": "small-10",
         "guests": 10,
         "priceCents": 16000,
-        "name": "Holiday spread for 10",
-        "nameEs": "Menú festivo para 10"
+        "perPersonCents": 1600,
+        "name": "Small Group (10 people)",
+        "nameEs": "Grupo Pequeño (10 personas)"
       },
       {
-        "id": "fiesta-15",
+        "id": "small-15",
         "guests": 15,
-        "priceCents": 23500,
-        "name": "Holiday spread for 15",
-        "nameEs": "Menú festivo para 15"
+        "priceCents": 24000,
+        "perPersonCents": 1600,
+        "name": "Small Group (15 people)",
+        "nameEs": "Grupo Pequeño (15 personas)"
       },
       {
-        "id": "pernil-10",
-        "guests": 10,
-        "priceCents": 32000,
-        "name": "Full pernil spread for 10",
-        "nameEs": "Pernil completo para 10"
+        "id": "medium-25",
+        "guests": 25,
+        "priceCents": 36000,
+        "perPersonCents": 1450,
+        "name": "Medium Group (25 people)",
+        "nameEs": "Grupo Mediano (25 personas)"
       },
       {
         "id": "large-50",
         "guests": 50,
-        "maxGuests": 60,
-        "priceCents": 34000,
-        "name": "Large group, 50–60",
-        "nameEs": "Grupo grande, 50–60"
+        "priceCents": 59900,
+        "perPersonCents": 1200,
+        "name": "Large Group (50 people)",
+        "nameEs": "Grupo Grande (50 personas)"
+      },
+      {
+        "id": "pernil",
+        "guests": null,
+        "priceCents": 19900,
+        "name": "Pernil (catering)",
+        "nameEs": "Pernil (catering)"
       }
     ],
-    "$comment": "Packages from the Square item list (2026-12-17). maxGuests = top of a range. Receipt matches a headcount to the first package whose range contains it."
+    "$comment": "STARTING prices (Desde), 2026-12-18. The final quote depends on proteins, sides, service style and area. guests = exact headcount the price is for; null = not tied to a headcount. perPersonCents is the approximate rate shown next to the price."
   },
   "individualPricing": {
-    "$comment": "Official price list (prices.pdf, 2026-12-17). Cents, before tax. 1–2 plates at individual price; 3 plates = combo3; 4 plates = combo3 + 1 individual. extraProtein5 / plan7 from the Square item list (square-payments.xlsx, 2026-12-17).",
+    "$comment": "Official price list (prices.pdf, 2026-12-17). Cents, before tax. 1–2 plates at individual price; 3 plates = combo3; 4 plates = combo3 + 1 individual. Custom plans have no published price: quoted on WhatsApp.",
     "minPlateCents": 1549,
     "combo3Cents": 4500,
-    "customPlan5Cents": 8500,
-    "extraProtein5Cents": 8995,
-    "plan7Cents": 11747,
     "breakfastCents": 999,
     "plates": {
       "camarones": 1899,

@@ -17,10 +17,12 @@ export interface DeliveryZone {
 
 export interface CateringPackage {
   id: string;
-  guests: number;
-  /** Top of a guest range (e.g. 50–60). Omitted = exactly `guests`. */
-  maxGuests?: number;
+  /** Headcount the price is for. Null = not tied to a headcount (e.g. pernil). */
+  guests: number | null;
+  /** Starting price, never a final quote. */
   priceCents: number;
+  /** Approximate per-person rate shown next to the price. */
+  perPersonCents?: number;
   name: string;
   nameEs: string;
 }
@@ -58,18 +60,14 @@ export interface TenantConfig {
     deliveryFeeCents: number | null;
     currency: string;
   };
-  boxTiers: { size: 5 | 10; pricePerMealCents: number }[];
+  /** Box total = size × pricePerMealCents − discountCents. */
+  boxTiers: { size: 5 | 10; pricePerMealCents: number; discountCents?: number }[];
   customCombo: { size: number };
   addOns: { id: string; priceCents: number; unit: string; seasonal: boolean }[];
   /** Official individual price list. 1–2 plates at plate price; 3 = combo3; 4 = combo3 + 1 plate. */
   individualPricing: {
     minPlateCents: number;
     combo3Cents: number;
-    customPlan5Cents: number;
-    /** 5 meals with extra protein (Square: "Extra protein Meal preps 5 x 89.95"). */
-    extraProtein5Cents: number;
-    /** 7-meal custom week (Square: "Mealpreps x 7"). */
-    plan7Cents: number;
     breakfastCents: number;
     plates: Record<string, number>;
   };
@@ -110,8 +108,19 @@ export function zoneRate(z: DeliveryZone): string {
     : `${formatCents(z.minCents)}–${formatCents(z.maxCents)}`;
 }
 
+/** Box price before tax and delivery: base, automatic discount and subtotal. */
+export function tierTotal(size: number): { baseCents: number; discountCents: number; subtotalCents: number } | null {
+  const t = TENANT.boxTiers.find((x) => x.size === size);
+  if (!t) return null;
+  const baseCents = t.size * t.pricePerMealCents;
+  const discountCents = t.discountCents ?? 0;
+  return { baseCents, discountCents, subtotalCents: baseCents - discountCents };
+}
+
+/** Effective per-plate price, after any automatic box discount. */
 export function tierPriceCents(size: number): number | null {
-  return TENANT.boxTiers.find((t) => t.size === size)?.pricePerMealCents ?? null;
+  const t = tierTotal(size);
+  return t && t.subtotalCents / size;
 }
 
 /** Individual (à la carte) plate price, before tax. Null when the dish isn't on the price list. */
@@ -119,14 +128,17 @@ export function platePriceCents(id: string): number | null {
   return TENANT.individualPricing.plates[id] ?? null;
 }
 
-export function guestRange(p: CateringPackage): string {
-  return p.maxGuests ? `${p.guests}–${p.maxGuests}` : String(p.guests);
+/** "Starting at $160 (~$16/person)". Whole dollars drop the cents. */
+export function cateringPriceLabel(p: CateringPackage, locale: "en" | "es"): string {
+  const usd = (c: number) => formatCents(c).replace(/\.00$/, "");
+  const from = `${locale === "es" ? "Desde" : "Starting at"} ${usd(p.priceCents)}`;
+  return p.perPersonCents
+    ? `${from} (~${usd(p.perPersonCents)}/${locale === "es" ? "persona" : "person"})`
+    : from;
 }
 
-/** First package whose guest range contains the headcount (receipt/quote hint only). */
+/** Package priced for exactly this headcount (receipt/quote hint only). */
 export function cateringPackageFor(headcount: number | null | undefined): CateringPackage | null {
   if (!headcount) return null;
-  return (
-    TENANT.catering.packages.find((p) => headcount >= p.guests && headcount <= (p.maxGuests ?? p.guests)) ?? null
-  );
+  return TENANT.catering.packages.find((p) => p.guests === headcount) ?? null;
 }

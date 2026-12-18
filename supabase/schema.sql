@@ -665,15 +665,16 @@ values (
   jsonb_build_object(
     'cutoff_isodow', 5,
     'cutoff_time', '20:00',
-    'delivery_windows', jsonb_build_array('9:00 AM – 1:00 PM', '1:00 PM – 5:00 PM', '4:00 PM – 8:00 PM')
+    'delivery_windows', jsonb_build_array('Monday 8:00 AM – 11:00 AM', 'Monday 11:00 AM – 2:00 PM', 'Tuesday · East DFW route', 'Pickup')
   )
 )
 on conflict (id) do nothing;
 
-insert into public.menu_items (tenant_id, slug, name_en, name_es, sort) values
-  ('cooper', 'pechuga-rellena',   'Pechuga Rellena',       'Pechuga Rellena',       1),
-  ('cooper', 'carne-frita',       'Carne Frita',           'Carne Frita',           2),
-  ('cooper', 'volcan-mofongo',    'Volcan Mofongo',        'Volcán Mofongo',        3),
-  ('cooper', 'chicken-alfredo',   'Chicken Alfredo Pasta', 'Pasta Chicken Alfredo', 4),
-  ('cooper', 'spanish-spaghetti', 'Spanish Spaghetti',     'Espagueti Criollo',     5)
+-- Volcan Mofongo is special order only, so it is not an active weekly item.
+insert into public.menu_items (tenant_id, slug, name_en, name_es, sort, active) values
+  ('cooper', 'pechuga-rellena',   'Pechuga Rellena',       'Pechuga Rellena',       1, true),
+  ('cooper', 'carne-frita',       'Carne Frita',           'Carne Frita',           2, true),
+  ('cooper', 'volcan-mofongo',    'Volcan Mofongo',        'Volcán Mofongo',        3, false),
+  ('cooper', 'chicken-alfredo',   'Chicken Alfredo Pasta', 'Pasta Chicken Alfredo', 4, true),
+  ('cooper', 'spanish-spaghetti', 'Spanish Spaghetti',     'Espagueti Criollo',     5, true)
 on conflict (tenant_id, slug) do nothing;

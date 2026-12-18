@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { Locale, MenuPlate } from "@/data/storefront";
+import { dishPhoto, type Locale, type MenuPlate } from "@/data/storefront";
 
 interface PlateThumbProps {
   plate: MenuPlate;
@@ -24,10 +24,11 @@ export function PlateThumb({
   imgClassName = "",
 }: PlateThumbProps) {
   const name = plate[locale].name;
-  if (plate.image) {
+  const photo = dishPhoto(plate.id);
+  if (photo) {
     return (
       <img
-        src={plate.image}
+        src={photo}
         alt={decorative ? "" : name}
         loading="lazy"
         decoding="async"
@@ -55,7 +56,7 @@ export function PlateThumb({
     >
       {showName ? (
         <span className="px-4 text-center font-serif text-2xl font-semibold leading-tight tracking-tight drop-shadow">
-          {name}
+          {name}{" "}
         </span>
       ) : (
         <span className="font-serif text-xs font-bold">{initials}</span>

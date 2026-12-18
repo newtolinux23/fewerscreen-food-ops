@@ -12,7 +12,7 @@ import {
 import { Minus, Plus } from "lucide-react";
 import type { PointerEvent } from "react";
 import { PlateThumb } from "@/components/PlateThumb";
-import { COPY, platePrice, type Locale, type MenuPlate } from "@/data/storefront";
+import { COPY, dishPhoto, platePrice, type Locale, type MenuPlate } from "@/data/storefront";
 
 interface MenuPlateCard3DProps {
   plate: MenuPlate;
@@ -119,7 +119,7 @@ export function MenuPlateCard3D({
               style={{ backgroundColor: plate.slotColor }}
             />
             {copy.badge}
-          </div>
+          </div>{" "}
 
           {/* Price tag (top-right): individual price, and a reminder the dish is in the boxes. */}
           <div
@@ -131,16 +131,16 @@ export function MenuPlateCard3D({
                 ${single.toFixed(2)}
                 <span className="ml-1 font-sans text-[10px] font-medium text-paper/70">{t.singlePrice}</span>
               </span>
-            )}
+            )}{" "}
             <span className="block text-[11px] font-bold text-accent">{t.inWeeklyBox}</span>
-          </div>
+          </div>{" "}
 
-          {!plate.image && (
+          {!dishPhoto(plate.id) && (
             <span className="absolute bottom-3 left-3.5 z-10 rounded-full bg-ink/70 px-2.5 py-1 text-[10px] font-medium text-paper/80 backdrop-blur-sm">
-              {t.noPhoto}
+              {t.noPhoto}{" "}
             </span>
           )}
-        </div>
+        </div>{" "}
 
         {/* Content Body */}
         <div
@@ -151,15 +151,15 @@ export function MenuPlateCard3D({
             <h3 className="font-serif text-xl font-semibold leading-snug tracking-tight text-ink">
               {copy.name}
             </h3>
-          </div>
+          </div>{" "}
 
           <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-ground">
             {copy.subtitle}
-          </p>
+          </p>{" "}
 
           <p className="mt-2.5 flex-1 text-sm leading-relaxed text-ink/75">
             {copy.description}
-          </p>
+          </p>{" "}
 
           {/* Category tags */}
           <div className="mt-4 flex flex-wrap gap-1 border-t border-ink/10 pt-3.5">
@@ -173,7 +173,7 @@ export function MenuPlateCard3D({
                   {tag === "boricua-classic" ? "BORICUA" : tag === "al-horno" ? "AL HORNO" : "PASTA"}
                 </span>
               ))}
-          </div>
+          </div>{" "}
 
           {/* Elevated Add / Quantity Controls */}
           <div
@@ -211,15 +211,15 @@ export function MenuPlateCard3D({
                     className="flex h-9 w-10 items-center justify-center rounded-xl bg-paper text-ink shadow-sm transition hover:bg-ground hover:text-paper"
                   >
                     <Minus className="h-4 w-4" />
-                  </button>
+                  </button>{" "}
                   <div className="text-center">
                     <span className="font-mono text-sm font-bold text-ground">
                       {quantity}
-                    </span>
+                    </span>{" "}
                     <span className="ml-1.5 text-xs font-semibold text-ink/80">
                       {t.inBox}
                     </span>
-                  </div>
+                  </div>{" "}
                   <button
                     type="button"
                     onClick={onAdd}
