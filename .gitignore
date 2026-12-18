@@ -41,3 +41,6 @@ square-*.xlsx
 
 # Internal pricing documents
 *.pdf
+
+# Full-size photo originals (web copies live in public/images/menu)
+/photo-originals/
