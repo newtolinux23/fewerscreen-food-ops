@@ -9,8 +9,8 @@ import {
   useSpring,
   useTransform,
 } from "framer-motion";
-import { Check, MessageCircle, Plus, RotateCcw, Sparkles, Truck } from "lucide-react";
-import type { PointerEvent } from "react";
+import { Check, MessageCircle, Minus, Plus, RotateCcw, Sparkles, Truck, X } from "lucide-react";
+import { useState, type PointerEvent } from "react";
 import { PlateThumb } from "@/components/PlateThumb";
 import {
   BOX_TIERS,
@@ -22,12 +22,15 @@ import {
   type BoxTierSize,
   type Locale,
 } from "@/data/storefront";
+import { TENANT } from "@/lib/tenant";
 
 interface HeroMealBox3DProps {
   locale: Locale;
   tierSize: BoxTierSize;
   onTierChange: (size: BoxTierSize) => void;
   boxItems: Record<string, number>;
+  onAddPlate: (plateId: string) => void;
+  onRemovePlate: (plateId: string) => void;
   onAutoFill: () => void;
   onClear: () => void;
   onCheckoutClick: () => void;
@@ -42,6 +45,8 @@ export function HeroMealBox3D({
   tierSize,
   onTierChange,
   boxItems,
+  onAddPlate,
+  onRemovePlate,
   onAutoFill,
   onClear,
   onCheckoutClick,
@@ -50,6 +55,7 @@ export function HeroMealBox3D({
 }: HeroMealBox3DProps) {
   const prefersReduced = useReducedMotion();
   const t = COPY[locale].boxPreview;
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   // Pointer-driven 3D stage tilt (zero React state re-renders -> locked 60fps)
   const pointerX = useMotionValue(0.5);
@@ -94,8 +100,9 @@ export function HeroMealBox3D({
   const deal = boxDeal(boxItems, locale);
   const perPlate = quote.perPlate ?? `$${activeTier.pricePerMeal.toFixed(2)}`;
 
-  // Visual slots in the 3D tray (show up to 15 compactly: 5-col grid)
-  const slotIndices = Array.from({ length: Math.max(tierSize, Math.ceil(totalSelected / 5) * 5) }, (_, i) => i);
+  // Tray slots (5-col grid). A full box still shows one open slot, so extra plates can be added from here.
+  const slotCount = Math.max(tierSize, Math.min(totalSelected + 1, TENANT.maxPlatesPerOrder));
+  const slotIndices = Array.from({ length: slotCount }, (_, i) => i);
 
   return (
     <div
@@ -192,9 +199,6 @@ export function HeroMealBox3D({
 
         {/* 3D Isometric Insulated Meal Box Tray Preview */}
         <div
-          style={{
-            transform: prefersReduced ? undefined : "translateZ(20px)",
-          }}
           className="relative mb-4 rounded-2xl border border-paper/14 bg-gradient-to-b from-ground-deep to-ground p-3.5 shadow-inner"
         >
           {/* Decorative ribbon seal */}
@@ -218,7 +222,7 @@ export function HeroMealBox3D({
                   className="relative aspect-square overflow-hidden rounded-xl border border-dashed border-paper/18 bg-paper/[0.04]"
                 >
                   <AnimatePresence mode="popLayout">
-                    {plate ? (
+                    {plate && (
                       <m.div
                         key={`${plate.id}-${idx}`}
                         initial={
@@ -249,16 +253,75 @@ export function HeroMealBox3D({
                           style={{ backgroundColor: plate.slotColor }}
                         />
                       </m.div>
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-paper/22">
-                        <Plus className="h-3.5 w-3.5" />
-                      </div>
                     )}
                   </AnimatePresence>
+                  {!plate && (
+                    <button
+                      type="button"
+                      onClick={() => setPickerOpen(true)}
+                      aria-label={t.addPlate}
+                      aria-expanded={pickerOpen}
+                      aria-controls="hero-dish-picker"
+                      className="flex h-full w-full items-center justify-center rounded-xl text-brand transition hover:bg-brand hover:text-ink"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               );
             })}
           </div>{" "}
+
+          {/* Dish picker, opened from any empty slot */}
+          {pickerOpen && (
+            <div id="hero-dish-picker" className="mt-3 rounded-xl border border-paper/18 bg-ground-deep p-2">
+              <div className="flex items-center justify-between gap-2 pl-1">
+                <p className="text-xs font-bold text-paper">{t.pickDish}</p>
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(false)}
+                  aria-label={t.closePicker}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-paper/75 hover:bg-paper/10 hover:text-paper"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <ul className="mt-1 max-h-56 space-y-1 overflow-y-auto pr-1 [color-scheme:dark] [scrollbar-width:thin]">
+                {WEEKLY_MENU.map((dish) => {
+                  const qty = boxItems[dish.id] || 0;
+                  const name = dish[locale].name;
+                  return (
+                    <li key={dish.id} className="flex items-center justify-between gap-2 rounded-lg bg-paper/6 py-1 pl-2.5 pr-1">
+                      <span className="min-w-0 text-xs font-medium text-paper">{name}</span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        {qty > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onRemovePlate(dish.id)}
+                              aria-label={t.removeOne(name)}
+                              className="flex h-9 w-9 items-center justify-center rounded-lg bg-paper/12 text-paper hover:bg-paper/20"
+                            >
+                              <Minus className="h-4 w-4" />
+                            </button>
+                            <span className="w-5 text-center font-mono text-xs font-bold text-paper">{qty}</span>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onAddPlate(dish.id)}
+                          aria-label={t.addOne(name)}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-ink hover:bg-brand-dark"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {/* Smooth progress bar */}
           <div className="mt-3.5">

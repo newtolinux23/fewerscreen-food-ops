@@ -398,6 +398,8 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 tierSize={tierSize}
                 onTierChange={setGoal}
                 boxItems={boxItems}
+                onAddPlate={handleAddPlate}
+                onRemovePlate={handleRemovePlate}
                 onAutoFill={handleAutoFill}
                 onClear={handleClearBox}
                 onCheckoutClick={() => setCheckoutOpen(true)}
