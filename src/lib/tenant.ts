@@ -12,6 +12,7 @@ export interface DeliveryZone {
   maxCents: number;
   /** Lowercase city names matched against the customer's address. */
   match: string[];
+  zips: string[];
   day?: string;
 }
 
@@ -57,6 +58,18 @@ export interface TenantConfig {
     eastDfwWindow: string;
     /** Quoted rates by area. Shown as estimates; the kitchen confirms the fee by address/ZIP. */
     deliveryZones: DeliveryZone[];
+    /** Fee formula for areas without a quoted rate. See src/lib/delivery.ts. */
+    deliveryEstimate: {
+      originLat: number;
+      originLng: number;
+      /** Straight-line to road distance. */
+      roadFactor: number;
+      baseCents: number;
+      includedMiles: number;
+      perMileCents: number;
+      rangePct: number;
+      maxMiles: number;
+    };
     deliveryFeeCents: number | null;
     currency: string;
   };
@@ -93,12 +106,6 @@ export const TENANT = cooper as TenantConfig;
 
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? `https://${TENANT.domains.storefront[0]}`;
-
-/** Best-effort zone guess from a free-text address (city name match). Null = kitchen confirms. */
-export function zoneForAddress(address: string): DeliveryZone | null {
-  const a = address.toLowerCase();
-  return TENANT.ordering.deliveryZones.find((z) => z.match.some((m) => a.includes(m))) ?? null;
-}
 
 export function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;

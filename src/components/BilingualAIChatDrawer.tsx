@@ -31,12 +31,13 @@ import {
   type Locale,
 } from "@/data/storefront";
 import { captureAttribution, getAttribution, type Attribution } from "@/lib/attribution";
+import { estimateDelivery, feeMessage, feeRange, parseFeeOffer, type DeliveryEstimate, type DeliveryPlan } from "@/lib/delivery";
 import { plateName, type OrderPayload } from "@/lib/orders";
 import { kitchenReceipt } from "@/lib/receipt";
 import {
   TENANT,
   cateringPriceLabel,
-  zoneForAddress,
+  formatCents,
   zoneRate,
   type MofongoProtein,
   type OrderType,
@@ -84,6 +85,7 @@ type StepKey =
   | "window"
   | "when"
   | "address"
+  | "fee"
   | "contact"
   | "review";
 
@@ -95,6 +97,9 @@ interface Draft {
   window: string | null;
   preferredDate: string | null;
   address: string | null;
+  /** Answered the fee estimate: an offer in cents, or null offer = fine with it. */
+  feeAnswered: boolean;
+  feeOfferCents: number | null;
   name: string | null;
   phone: string | null;
   details: string | null;
@@ -118,6 +123,8 @@ interface BilingualAIChatDrawerProps {
   onConsumePendingPrompt: () => void;
   onSetBox: (counts: Record<string, number>) => void;
   boxItems: Record<string, number>;
+  /** Place and fee answer from the page's delivery estimator. */
+  deliveryPlan: DeliveryPlan;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -128,6 +135,8 @@ const EMPTY_DRAFT: Draft = {
   window: null,
   preferredDate: null,
   address: null,
+  feeAnswered: false,
+  feeOfferCents: null,
   name: null,
   phone: null,
   details: null,
@@ -147,6 +156,29 @@ function zoneLines(locale: Locale): string {
   return TENANT.ordering.deliveryZones
     .map((z) => `• ${locale === "es" ? z.labelEs : z.label}: ${zoneRate(z)}`)
     .join("\n");
+}
+
+const DELIVERY_WORDS = /(deliver|env[ií]o|entreg|tarifa|\bfee\b|\bzip\b|domicilio|llevan)/;
+
+/** Estimate sentence for a place, always framed as approximate. */
+function estimateLine(e: DeliveryEstimate, locale: Locale): string {
+  if (e.status === "far") return COPY[locale].delivery.far(e.label);
+  const miles = L(locale, `about ${e.miles} miles`, `unas ${e.miles} millas`);
+  return L(
+    locale,
+    `Delivery to ${e.label} (${miles}) is approximately ${feeRange(e)}.`,
+    `El delivery a ${e.label} (${miles}) sale aproximadamente en ${feeRange(e)}.`
+  );
+}
+
+/** Reuse the fee answer given on the page when it was for the same area as this address. */
+function withPlan(d: Draft, plan: DeliveryPlan): Draft {
+  if (d.feeAnswered || !d.address || d.address === "Pickup" || !plan.answer) return d;
+  if (plan.answer === "offer" && plan.offerCents === null) return d;
+  const a = estimateDelivery(d.address);
+  const b = estimateDelivery(plan.place);
+  if (a?.status !== "ok" || b?.status !== "ok" || a.minCents !== b.minCents || a.maxCents !== b.maxCents) return d;
+  return { ...d, feeAnswered: true, feeOfferCents: plan.offerCents };
 }
 
 function cateringLine(locale: Locale): string {
@@ -235,6 +267,8 @@ function findDish(q: string) {
 }
 
 function detectIntent(q: string): ChatIntent | "mofongo" | "prices" | null {
+  if (DELIVERY_WORDS.test(q) && /(price|precio|cost|cuesta|cuanto|cuánto|how much|negoti|negoci|\$)/.test(q) && !/cater/.test(q) && !/^(special order|orden especial):/.test(q))
+    return "delivery";
   if (!/^(special order|orden especial):/.test(q) && /(price|precio|cost|cuesta|cuanto|cuánto|how much|\$)/.test(q))
     return "prices";
   if (/(cater|office|oficina|clinic|clínica|dealership|concesionario|event|evento|party|fiesta|guest|invitad)/.test(q))
@@ -244,7 +278,7 @@ function detectIntent(q: string): ChatIntent | "mofongo" | "prices" | null {
   if (/(soup|sopa|mondongo|caldo)/.test(q)) return "soups";
   if (/(weekly|semanal|\bbox\b|caja)/.test(q)) return "weekly_prep";
   if (/(mofongo|volc)/.test(q)) return "mofongo";
-  if (/(deliver|monday|lunes|tuesday|martes|entreg|fee|tarifa|window|ventana|cutoff|viernes|friday|pick ?up|recog|zip|zone|zona|area|área)/.test(q))
+  if (/(deliver|env[ií]o|negoti|negoci|monday|lunes|tuesday|martes|entreg|fee|tarifa|window|ventana|cutoff|viernes|friday|pick ?up|recog|zip|zone|zona|area|área)/.test(q))
     return "delivery";
   if (/(menu|menú|plate|plato|\b(5|10)\b)/.test(q)) return "weekly_prep";
   return null;
@@ -263,6 +297,7 @@ function stepsFor(path: OrderType, d: Draft, liveBox: Record<string, number>): S
       "mods",
       "window",
       "address",
+      "fee",
       "contact",
       "review",
     ];
@@ -274,11 +309,12 @@ function stepsFor(path: OrderType, d: Draft, liveBox: Record<string, number>): S
       "mods",
       "when",
       "address",
+      "fee",
       "contact",
       "review",
     ];
   }
-  return ["eventType", "headcount", "eventDate", "mods", "address", "contact", "review"];
+  return ["eventType", "headcount", "eventDate", "mods", "address", "fee", "contact", "review"];
 }
 
 function satisfied(step: StepKey, d: Draft): boolean {
@@ -295,6 +331,8 @@ function satisfied(step: StepKey, d: Draft): boolean {
       return d.preferredDate !== null;
     case "address":
       return d.address !== null;
+    case "fee":
+      return d.feeAnswered || d.window === PICKUP || d.address === "Pickup";
     case "contact":
       return d.name !== null && d.phone !== null;
     case "details":
@@ -331,6 +369,8 @@ function buildPayload(
       address: d.address ?? "",
       window: d.window,
       preferredDate: d.preferredDate,
+      feeOfferCents: d.window === PICKUP ? null : d.feeOfferCents,
+      feeAccepted: d.feeAnswered && d.feeOfferCents === null,
     },
     box: intake.path === "weekly_prep" ? { tierSize: cartCount(liveBox), items } : null,
     mofongoProtein: d.mofongoProtein,
@@ -469,6 +509,31 @@ function questionFor(
             : "¿A qué dirección te lo llevamos? Calle, ciudad y ZIP, más apartamento, código de portón o suite."
         ),
       };
+    case "fee": {
+      const e = estimateDelivery(d.address ?? "");
+      const propose: ChatAction = { label: COPY[locale].delivery.propose, type: "answer", prompt: COPY[locale].delivery.propose };
+      if (e?.status !== "ok") {
+        return {
+          text: L(
+            locale,
+            "I can't estimate delivery to that address. Chef will send you a price, or you can tell me what you'd like to pay.",
+            "No puedo estimar el delivery a esa dirección. El Chef te manda un precio, o me dices cuánto quisieras pagar."
+          ),
+          actions: [
+            { label: L(locale, "Chef can send me a price", "Que el Chef me dé precio"), type: "answer", prompt: L(locale, "Chef can send me a price", "Que el Chef me dé precio") },
+            propose,
+          ],
+        };
+      }
+      return {
+        text: `${estimateLine(e, locale)}${e.zone?.day === TENANT.ordering.deliveryDays.eastDfw ? ` ${COPY[locale].delivery.tuesday}` : ""}\n\n${L(
+          locale,
+          "It's an estimate, and Chef confirms the final fee with you. Does that work, or would you like to propose another amount?",
+          "Es un estimado, y el Chef confirma el precio final contigo. ¿Te parece bien, o quieres proponer otra cantidad?"
+        )}`,
+        actions: [{ label: COPY[locale].delivery.accept, type: "answer", prompt: COPY[locale].delivery.accept }, propose],
+      };
+    }
     case "contact":
       return {
         text: L(
@@ -528,15 +593,19 @@ function questionFor(
         lines.push(L(locale, "Pickup — Chef texts you the spot and time.", "Pickup — el Chef te textea el lugar y la hora."));
       } else {
         lines.push(`${L(locale, "Address", "Dirección")}: ${d.address}`);
-        const zone = d.address ? zoneForAddress(d.address) : null;
+        const est = d.address ? estimateDelivery(d.address) : null;
+        const zone = est?.status === "ok" ? est.zone : null;
+        const about = est?.status === "ok" ? feeRange(est) : null;
         lines.push(
-          zone
+          d.feeOfferCents !== null
             ? L(
                 locale,
-                `Delivery fee: about ${zoneRate(zone)} (${zone.label}) — Chef confirms by ZIP.`,
-                `Envío: aprox. ${zoneRate(zone)} (${zone.labelEs}) — el Chef lo confirma por ZIP.`
+                `Delivery fee: you offer ${formatCents(d.feeOfferCents)}${about ? ` (estimate ${about})` : ""}. Chef confirms it with you.`,
+                `Delivery: ofreces ${formatCents(d.feeOfferCents)}${about ? ` (estimado ${about})` : ""}. El Chef lo confirma contigo.`
               )
-            : L(locale, "Delivery fee varies by area / ZIP code — Chef confirms it.", "Tarifa de delivery según el área o código postal — el Chef la confirma.")
+            : about
+              ? L(locale, `Delivery fee: approximately ${about}. Chef confirms it with you.`, `Delivery: aproximadamente ${about}. El Chef lo confirma contigo.`)
+              : L(locale, "Delivery fee: Chef will send you a price.", "Delivery: el Chef te manda el precio.")
         );
         if (zone?.day === "tuesday" && d.window && d.window !== EAST_DFW) {
           lines.push(L(locale, "Heads up: your area is on the Tuesday East DFW route.", "Ojo: tu área va en la ruta del martes (Este de DFW)."));
@@ -546,7 +615,7 @@ function questionFor(
         lines.push(
           d.window === PICKUP
             ? L(locale, `Meals: ${builderQuote(liveBox, locale).total} + tax`, `Platos: ${builderQuote(liveBox, locale).total} + impuestos`)
-            : L(locale, `Meals: ${builderQuote(liveBox, locale).total} + tax & delivery by area`, `Platos: ${builderQuote(liveBox, locale).total} + impuestos y delivery según el área`)
+            : L(locale, `Meals: ${builderQuote(liveBox, locale).total} + tax & delivery`, `Platos: ${builderQuote(liveBox, locale).total} + impuestos y delivery`)
         );
       }
       lines.push(`${L(locale, "Contact", "Contacto")}: ${d.name} · ${d.phone}`);
@@ -613,6 +682,20 @@ function applyAnswer(
       }
       d.address = raw.trim().slice(0, 300);
       return { draft: d };
+    case "fee": {
+      const offer = parseFeeOffer(q);
+      if (offer !== null) {
+        d.feeOfferCents = offer;
+        d.feeAnswered = true;
+        return { draft: d };
+      }
+      if (isYes(q) || /(works|that's fine|fine|good|parece bien|est[aá] bien|chef can|que el chef)/.test(q)) {
+        d.feeOfferCents = null;
+        d.feeAnswered = true;
+        return { draft: d };
+      }
+      return { draft: d, retry: L(locale, "How much would you like to pay for delivery? Type an amount, like $20, and Chef will accept it or suggest another.", "¿Cuánto quisieras pagar por el delivery? Escribe una cantidad, como $20, y el Chef la acepta o te propone otra.") };
+    }
     case "contact": {
       const c = parseContact(raw);
       if (c.phone) d.phone = c.phone;
@@ -646,7 +729,7 @@ const ERROR_STEP: Record<string, (d: Draft) => Draft> = {
   box_incomplete: (d) => ({ ...d, boxConfirmed: false, boxSnapshot: null }),
   missing_mofongo_protein: (d) => ({ ...d, mofongoProtein: null }),
   invalid_window: (d) => ({ ...d, window: null }),
-  missing_address: (d) => ({ ...d, address: null }),
+  missing_address: (d) => ({ ...d, address: null, feeAnswered: false, feeOfferCents: null }),
   missing_contact: (d) => ({ ...d, name: null, phone: null }),
 };
 
@@ -692,8 +775,8 @@ function infoReply(
         dishLine +
         L(
           locale,
-          `How pricing works (+ tax):\n• ${boxes}\n• In between: $14.00/plate from 5, $13.00/plate from 10\n• 1–2 plates: individual price (from $${P.minPlate.toFixed(2)})\n• 3-plate combo: $${P.combo3.toFixed(2)}\n• 4 plates: 3-plate combo + 1 plate at its own price\n• Custom plans: get a quote on WhatsApp\n\nDelivery fee varies by area / ZIP code. Pickup is free. Every dish and price is under "Full Menu & Prices" on the page.`,
-          `Así son los precios (+ impuestos):\n• ${boxes}\n• Otras cantidades: $14.00/plato desde 5, $13.00/plato desde 10\n• 1–2 platos: precio individual (desde $${P.minPlate.toFixed(2)})\n• Combo de 3 platos: $${P.combo3.toFixed(2)}\n• 4 platos: combo de 3 + 1 plato a su precio individual\n• Planes personalizados: cotiza por WhatsApp\n\nTarifa de delivery según el área o código postal. El pickup es gratis. Todos los platos y precios están en "Menú y Precios" en la página.`
+          `How pricing works (+ tax):\n• ${boxes}\n• In between: $14.00/plate from 5, $13.00/plate from 10\n• 1–2 plates: individual price (from $${P.minPlate.toFixed(2)})\n• 3-plate combo: $${P.combo3.toFixed(2)}\n• 4 plates: 3-plate combo + 1 plate at its own price\n• Custom plans: get a quote on WhatsApp\n\nFor delivery, tell me your ZIP or city and I'll estimate it. Pickup is free. Every dish and price is under "Full Menu & Prices" on the page.`,
+          `Así son los precios (+ impuestos):\n• ${boxes}\n• Otras cantidades: $14.00/plato desde 5, $13.00/plato desde 10\n• 1–2 platos: precio individual (desde $${P.minPlate.toFixed(2)})\n• Combo de 3 platos: $${P.combo3.toFixed(2)}\n• 4 platos: combo de 3 + 1 plato a su precio individual\n• Planes personalizados: cotiza por WhatsApp\n\nPara el delivery, dime tu ZIP o ciudad y te lo estimo. El pickup es gratis. Todos los platos y precios están en "Menú y Precios" en la página.`
         ),
       actions: [
         startAction(locale, "weekly_prep"),
@@ -729,8 +812,8 @@ function infoReply(
     return {
       text: L(
         locale,
-        `How the week works:\n• Order by Friday 8 PM\n• We cook Saturday & Sunday\n• Monday route ${ROUTE_HOURS}, in 3-hour windows (e.g. 8–11 AM or 11 AM–2 PM)\n• Tuesday route for East DFW (Heath, Forney & nearby)\n• Free pickup available\n\nDelivery fee varies by area / ZIP code (confirmed when you give your address):\n${zoneLines("en")}\n\nSpecial orders or mid-week deliveries? Coordinate them with Chef here or on WhatsApp. No subscription — order the weeks you want.`,
-        `Así funciona la semana:\n• Ordena antes del viernes 8 PM\n• Cocinamos sábado y domingo\n• Ruta del lunes ${ROUTE_HOURS}, en ventanas de 3 horas (ej. 8–11 AM o 11 AM–2 PM)\n• Ruta del martes para el Este de DFW (Heath, Forney y cerca)\n• Pickup gratis disponible\n\nTarifa de delivery según el área o código postal (se confirma con tu dirección):\n${zoneLines("es")}\n\n¿Órdenes especiales o entregas entre semana? Coordínalas con el Chef aquí o por WhatsApp. Sin suscripción — ordenas las semanas que quieras.`
+        `How the week works:\n• Order by Friday 8 PM\n• We cook Saturday & Sunday\n• Monday route ${ROUTE_HOURS}, in 3-hour windows (e.g. 8–11 AM or 11 AM–2 PM)\n• Tuesday route for East DFW (Heath, Forney & nearby)\n• Free pickup available\n\nTell me your ZIP or city and I'll estimate your delivery. You can propose another fee and Chef confirms it. Usual rates:\n${zoneLines("en")}\n\nSpecial orders or mid-week deliveries? Coordinate them with Chef here or on WhatsApp. No subscription — order the weeks you want.`,
+        `Así funciona la semana:\n• Ordena antes del viernes 8 PM\n• Cocinamos sábado y domingo\n• Ruta del lunes ${ROUTE_HOURS}, en ventanas de 3 horas (ej. 8–11 AM o 11 AM–2 PM)\n• Ruta del martes para el Este de DFW (Heath, Forney y cerca)\n• Pickup gratis disponible\n\nDime tu ZIP o ciudad y te estimo el delivery. Puedes proponer otro precio y el Chef lo confirma. Precios usuales:\n${zoneLines("es")}\n\n¿Órdenes especiales o entregas entre semana? Coordínalas con el Chef aquí o por WhatsApp. Sin suscripción — ordenas las semanas que quieras.`
       ),
       actions: [startAction(locale, "weekly_prep"), startAction(locale, "special_order")],
     };
@@ -777,6 +860,7 @@ export function BilingualAIChatDrawer({
   onConsumePendingPrompt,
   onSetBox,
   boxItems,
+  deliveryPlan,
 }: BilingualAIChatDrawerProps) {
   const prefersReduced = useReducedMotion();
   const t = COPY[locale].chat;
@@ -885,7 +969,8 @@ export function BilingualAIChatDrawer({
   }
 
   /** Move the intake to its next unanswered step and ask it. */
-  function advance(next: Intake, liveBox = boxRef.current, lead?: string) {
+  function advance(raw: Intake, liveBox = boxRef.current, lead?: string) {
+    const next = { ...raw, draft: withPlan(raw.draft, deliveryPlan) };
     const step = nextStep(next.path, next.draft, liveBox);
     const moved = { ...next, step };
     setIntakeSync(moved);
@@ -938,6 +1023,24 @@ export function BilingualAIChatDrawer({
       }
       if (current.step === "box") draft.boxSnapshot = boxRef.current;
       advance({ ...current, draft });
+      return;
+    }
+
+    // "How much is delivery to Plano?", or just a ZIP / city.
+    const est = estimateDelivery(trimmed);
+    const bare = /^\d{5}$/.test(trimmed) || (est && est.label.toLowerCase() === q.replace(/[^\p{L}\p{N} ]/gu, "").replace(/ (tx|texas)$/, ""));
+    if (est && !/cater/.test(q) && (bare || DELIVERY_WORDS.test(q))) {
+      pushAi(
+        `${estimateLine(est, locale)}\n\n${L(
+          locale,
+          "Chef confirms the final fee. If it doesn't work for you, propose another amount when you order or on WhatsApp. Pickup is free.",
+          "El Chef confirma el precio final. Si no te cuadra, propón otra cantidad al ordenar o por WhatsApp. El pickup es gratis."
+        )}`,
+        [
+          startAction(locale, "weekly_prep"),
+          { label: COPY[locale].delivery.whatsapp, type: "link", href: whatsappHref(feeMessage({ place: trimmed, answer: null, offerCents: null }, locale)) },
+        ]
+      );
       return;
     }
 
@@ -1028,7 +1131,7 @@ export function BilingualAIChatDrawer({
         const address = w === PICKUP ? "Pickup" : prev.address === "Pickup" ? null : prev.address;
         pushUser(pendingPrompt);
         advance(
-          { path: "weekly_prep", step: "box", draft: { ...prev, boxConfirmed: true, boxSnapshot: boxRef.current, window: w, address } },
+          { path: "weekly_prep", step: "box", draft: { ...prev, boxConfirmed: true, boxSnapshot: boxRef.current, window: w, address, ...(deliveryPlan.answer ? { feeAnswered: false, feeOfferCents: null } : {}) } },
           boxRef.current,
           L(locale, "Got it. A few quick questions and you're done.", "Perfecto. Unas preguntitas y terminamos.")
         );

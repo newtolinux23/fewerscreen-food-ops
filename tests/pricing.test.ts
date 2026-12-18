@@ -1,3 +1,5 @@
+import { estimateDelivery, parseFeeOffer } from "@/lib/delivery";
+import { kitchenReceipt } from "@/lib/receipt";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COPY, EXTRAS, FULL_MENU, WEEKLY_MENU } from "@/data/storefront";
@@ -118,4 +120,76 @@ test("EN and ES copy have the same keys", () => {
   const keys = (o: unknown, p = ""): string[] =>
     o && typeof o === "object" ? Object.entries(o).flatMap(([k, v]) => keys(v, `${p}.${k}`)) : [p];
   assert.deepEqual(keys(COPY.es), keys(COPY.en));
+});
+
+const range = (place: string) => {
+  const e = estimateDelivery(place);
+  return e?.status === "ok" ? [e.minCents, e.maxCents] : e?.status ?? null;
+};
+
+test("delivery estimate keeps Chef's quoted rates", () => {
+  for (const p of ["Arlington", "76010", "irving", "1 Main St, Irving, TX 75061"]) assert.deepEqual(range(p), [1500, 1848], p);
+  for (const p of ["Watauga", "Grapevine TX 76051"]) assert.deepEqual(range(p), [3500, 3500], p);
+  assert.deepEqual(range("75034"), [5500, 5500]);
+  for (const p of ["Heath", "Forney 75126"]) assert.deepEqual(range(p), [6532, 6532], p);
+});
+
+test("delivery estimate uses base + miles elsewhere and grows with distance", () => {
+  const mid = (p: string) => { const r = range(p) as number[]; return (r[0] + r[1]) / 2; };
+  assert.ok(mid("Grand Prairie") < mid("Fort Worth") && mid("Fort Worth") < mid("Dallas") && mid("Dallas") < mid("Plano"));
+  for (const p of ["Grand Prairie", "Dallas", "75023"]) {
+    const [lo, hi] = range(p) as number[];
+    assert.ok(lo >= 1500 && lo < hi && lo % 100 === 0 && hi % 100 === 0, p);
+  }
+});
+
+test("delivery estimate reads the city and ZIP, not the street or house number", () => {
+  assert.deepEqual(range("500 Irving Blvd, Dallas, TX 75207"), range("75207"));
+  assert.deepEqual(range("500 Arlington Ave, Dallas"), range("Dallas"));
+  assert.deepEqual(range("76010 Main St, Frisco"), range("Frisco"));
+  assert.deepEqual(range("12345 Elm St, Plano, TX 75023-1234"), range("75023"));
+  assert.equal(range("10001"), "far");
+  assert.equal(range("7601"), null);
+  assert.equal(range("hello"), null);
+  assert.equal(range("Pickup"), null);
+});
+
+test("fee offers are parsed and bounded", () => {
+  assert.equal(parseFeeOffer("how about $20?"), 2000);
+  assert.equal(parseFeeOffer("12.50"), 1250);
+  assert.equal(parseFeeOffer("12,5"), 1250);
+  assert.equal(parseFeeOffer("no sé"), null);
+  assert.equal(parseFeeOffer("$9000"), null);
+});
+
+test("server keeps the customer's fee offer, computes the estimate itself and never charges it", () => {
+  const base = order(5, [{ plateId: "pechuga-rellena", qty: 5 }]);
+  const send = (delivery: object) => {
+    const r = validateOrder({ ...base, delivery: { ...base.delivery, ...delivery } });
+    assert.ok(r.ok);
+    return r.value;
+  };
+  const v = send({ feeOfferCents: 1200, feeAccepted: true, feeEstimate: { minCents: 1, maxCents: 1 } });
+  assert.equal(v.delivery.feeOfferCents, 1200);
+  assert.equal(v.delivery.feeAccepted, false);
+  assert.deepEqual(v.delivery.feeEstimate, { minCents: 1500, maxCents: 1848 });
+  assert.equal(v.deliveryFeeCents, null);
+  assert.equal(send({ feeAccepted: true }).delivery.feeAccepted, true);
+  for (const bad of [-1, 1.5, 99999999, "1200"]) assert.equal(send({ feeOfferCents: bad }).delivery.feeOfferCents, null);
+  const pickup = send({ window: TENANT.ordering.pickupWindow, feeOfferCents: 1200 });
+  assert.equal(pickup.delivery.feeOfferCents, null);
+  assert.equal(pickup.delivery.feeEstimate, null);
+});
+
+test("kitchen ticket shows estimate, offer and a reply link to the customer", () => {
+  const base = order(5, [{ plateId: "pechuga-rellena", qty: 5 }]);
+  const ticket = (delivery: object, f: "whatsapp" | "sms" = "whatsapp") =>
+    kitchenReceipt({ ...base, type: "weekly_prep", locale: "en", delivery: { ...base.delivery, ...delivery } }, f);
+  const t = ticket({ feeOfferCents: 1200 });
+  assert.match(t, /est\. \$15\.00–\$18\.48/);
+  assert.match(t, /Customer offers \$12\.00/);
+  assert.match(t, /https:\/\/wa\.me\/18175550100\?text=\S*12\.00/);
+  assert.match(ticket({ feeAccepted: true }), /Customer OK with estimate/);
+  const p = ticket({ window: TENANT.ordering.pickupWindow, address: "Pickup", feeOfferCents: 1200 });
+  assert.doesNotMatch(p, /wa\.me|offers/);
 });

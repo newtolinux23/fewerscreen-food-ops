@@ -1,13 +1,14 @@
 "use client";
 
 import { CalendarCheck2, Flame, Truck, UtensilsCrossed } from "lucide-react";
+import type { ReactNode } from "react";
 import { AmbientWarmth } from "@/components/AmbientWarmth";
 import { Reveal, StaggerContainer, StaggerItem } from "@/components/Reveal";
 import { COPY, type Locale } from "@/data/storefront";
 
 const STEP_ICONS = [CalendarCheck2, Flame, Truck, UtensilsCrossed];
 
-export function HowTheWeekWorks({ locale }: { locale: Locale }) {
+export function HowTheWeekWorks({ locale, children }: { locale: Locale; children?: ReactNode }) {
   const t = COPY[locale].timeline;
 
   return (
@@ -67,6 +68,8 @@ export function HowTheWeekWorks({ locale }: { locale: Locale }) {
             })}
           </StaggerContainer>
         </div>
+
+        {children}
       </div>
     </section>
   );

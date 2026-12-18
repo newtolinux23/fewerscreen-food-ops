@@ -1,8 +1,10 @@
 import { EMPTY_ATTRIBUTION, normalizeSrc, type Attribution } from "@/lib/attribution";
 import { WEEKLY_MENU } from "@/data/storefront";
+import { MAX_OFFER_CENTS, estimateDelivery, feeRange } from "@/lib/delivery";
 import { quotePlates } from "@/lib/pricing";
 import {
   TENANT,
+  formatCents,
   type MofongoProtein,
   type OrderType,
 } from "@/lib/tenant";
@@ -17,7 +19,15 @@ export interface OrderPayload {
   type: OrderType;
   locale: "en" | "es";
   customer: { name: string; phone: string; email?: string | null };
-  delivery: { address: string; window: string | null; preferredDate?: string | null };
+  delivery: {
+    address: string;
+    window: string | null;
+    preferredDate?: string | null;
+    /** Fee the customer proposes instead of the estimate. Chef decides; never charged automatically. */
+    feeOfferCents?: number | null;
+    /** Customer said the estimate works. */
+    feeAccepted?: boolean;
+  };
   /** tierSize = number of plates in the order (any count up to maxPlatesPerOrder). */
   box?: { tierSize: number; items: OrderItem[] } | null;
   mofongoProtein?: MofongoProtein | null;
@@ -35,6 +45,8 @@ export interface OrderPayload {
 
 export interface PricedOrder extends OrderPayload {
   tenantId: string;
+  /** Adds the server-side fee estimate for the kitchen (stored in orders.raw). */
+  delivery: OrderPayload["delivery"] & { feeEstimate: { minCents: number; maxCents: number } | null };
   subtotalCents: number | null;
   deliveryFeeCents: number | null;
 }
@@ -77,6 +89,11 @@ export function validateOrder(body: unknown): Result<PricedOrder> {
   if (type === "weekly_prep" && (!window || !TENANT.ordering.deliveryWindows.includes(window))) {
     return { ok: false, error: "invalid_window" };
   }
+
+  const est = isPickup ? null : estimateDelivery(address);
+  const offer = d.feeOfferCents;
+  const feeOfferCents =
+    !isPickup && Number.isInteger(offer) && (offer as number) >= 0 && (offer as number) <= MAX_OFFER_CENTS ? (offer as number) : null;
 
   let box: PricedOrder["box"] = null;
   let subtotalCents: number | null = null;
@@ -138,7 +155,14 @@ export function validateOrder(body: unknown): Result<PricedOrder> {
       type,
       locale,
       customer: { name, phone, email: str(c.email, 160) },
-      delivery: { address, window, preferredDate: str(d.preferredDate, 60) },
+      delivery: {
+        address,
+        window,
+        preferredDate: str(d.preferredDate, 60),
+        feeOfferCents,
+        feeAccepted: !isPickup && feeOfferCents === null && d.feeAccepted === true,
+        feeEstimate: est?.status === "ok" ? { minCents: est.minCents, maxCents: est.maxCents } : null,
+      },
       box,
       mofongoProtein,
       modsAllergies: str(b.modsAllergies, 1000),
@@ -175,6 +199,11 @@ export function kitchenSummary(o: Omit<OrderPayload, "attribution"> & { attribut
   if (o.delivery.window) parts.push(o.delivery.window);
   if (o.delivery.preferredDate) parts.push(`When: ${o.delivery.preferredDate}`);
   parts.push(`Addr: ${o.delivery.address}`);
+  if (o.delivery.window !== TENANT.ordering.pickupWindow) {
+    const est = estimateDelivery(o.delivery.address);
+    if (est?.status === "ok") parts.push(`Delivery est ${feeRange(est)}`);
+    if (o.delivery.feeOfferCents != null) parts.push(`offers ${formatCents(o.delivery.feeOfferCents)}`);
+  }
   if (o.attribution?.src) parts.push(`src=${o.attribution.src}`);
   return parts.join(" | ");
 }

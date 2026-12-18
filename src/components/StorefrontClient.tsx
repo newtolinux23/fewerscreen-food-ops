@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { BilingualAIChatDrawer } from "@/components/BilingualAIChatDrawer";
 import { CateringSection } from "@/components/CateringSection";
 import { CutoffCountdown } from "@/components/CutoffCountdown";
+import { DeliveryEstimator } from "@/components/DeliveryEstimator";
 import { FloatingMealBoxDock } from "@/components/FloatingMealBoxDock";
 import { HeroMealBox3D } from "@/components/HeroMealBox3D";
 import { HeroVideoBackground } from "@/components/HeroVideoBackground";
@@ -38,7 +39,9 @@ import {
   type BoxTierSize,
   type Locale,
 } from "@/data/storefront";
-import { TENANT, zoneRate } from "@/lib/tenant";
+import { EMPTY_PLAN, estimateDelivery, feeRange, type DeliveryPlan } from "@/lib/delivery";
+import { quotePlates } from "@/lib/pricing";
+import { TENANT, formatCents } from "@/lib/tenant";
 
 interface StorefrontClientProps {
   hasHeroVideo?: boolean;
@@ -57,6 +60,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
   const [boxItems, setBoxItems] = useState<Record<string, number>>({});
   const [emptiedCart, setEmptiedCart] = useState<Record<string, number> | null>(null);
   const cartLoaded = useRef(false);
+  const [deliveryPlan, setDeliveryPlan] = useState<DeliveryPlan>(EMPTY_PLAN);
   const [chatOpen, setChatOpen] = useState(false);
   const [pendingChatPrompt, setPendingChatPrompt] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -164,6 +168,21 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
   const totalCount = cartCount(boxItems);
   const tierSize: BoxTierSize = totalCount >= 10 ? 10 : goal;
   const quote = builderQuote(boxItems, locale);
+
+  // Subtotal plus the customer's offer or the estimate, so nobody is surprised by the fee.
+  const isPickup = selectedWindow === TENANT.ordering.pickupWindow;
+  const deliveryEst = estimateDelivery(deliveryPlan.place);
+  const mealCents = quotePlates(boxItems)?.subtotalCents ?? 0;
+  const fee =
+    deliveryPlan.offerCents !== null
+      ? { minCents: deliveryPlan.offerCents, maxCents: deliveryPlan.offerCents }
+      : deliveryEst?.status === "ok"
+        ? deliveryEst
+        : null;
+  const withDelivery =
+    !isPickup && fee && mealCents > 0
+      ? feeRange({ minCents: mealCents + fee.minCents, maxCents: mealCents + fee.maxCents })
+      : null;
 
   /** Any number of plates: the chat collects address and contact for exactly this cart. */
   function handleConfirmBox() {
@@ -417,7 +436,35 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
         <FullMenuSection locale={locale} boxItems={boxItems} onAddPlate={handleAddPlate} onOpenChatWithPrompt={handleOpenChatWithPrompt} />
 
         {/* HOW THE WEEK WORKS TIMELINE */}
-        <HowTheWeekWorks locale={locale} />
+        <HowTheWeekWorks locale={locale}>
+          {/* DELIVERY FEE ESTIMATOR */}
+          <div
+            id="delivery"
+            className="mx-auto mt-10 grid max-w-4xl scroll-mt-24 gap-6 rounded-3xl bg-surface p-5 text-ink sm:p-8 md:grid-cols-2"
+          >
+            <div>
+              <h3 className="font-serif text-2xl font-semibold sm:text-3xl">{t.delivery.title}</h3>{" "}
+              <p className="mt-2 text-sm leading-relaxed text-ink/75">{t.delivery.subtitle}</p>{" "}
+              <p className="mt-3 text-sm font-semibold text-ground">{t.delivery.pickup}</p>
+            </div>{" "}
+            <div>
+              <DeliveryEstimator locale={locale} plan={deliveryPlan} onPlanChange={setDeliveryPlan} />{" "}
+              {deliveryPlan.answer && (
+                <a
+                  href="#menu"
+                  onClick={(e) => {
+                    if (totalCount === 0) return;
+                    e.preventDefault();
+                    setCheckoutOpen(true);
+                  }}
+                  className="mt-4 block rounded-2xl bg-brand py-3 text-center text-sm font-bold text-ink transition hover:bg-brand-dark"
+                >
+                  {totalCount === 0 ? t.delivery.pickPlates : t.delivery.checkout}
+                </a>
+              )}
+            </div>
+          </div>
+        </HowTheWeekWorks>
 
         {/* CATERING & OFFICE LUNCHES */}
         <CateringSection
@@ -508,6 +555,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
         onConsumePendingPrompt={() => setPendingChatPrompt(null)}
         onSetBox={setBoxItems}
         boxItems={boxItems}
+        deliveryPlan={deliveryPlan}
       />
 
       {/* Monday Delivery Reservation Preview Modal */}
@@ -641,37 +689,18 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                     {windowLabel(selectedWindow, locale)}
                   </span>
                 </div>{" "}
-                <div className="py-1">
-                  <div className="flex justify-between gap-3">
-                    <span className="text-ink/70">
-                      {locale === "es" ? "Envío" : "Delivery fee"}
-                    </span>{" "}
+                {isPickup ? (
+                  <div className="flex justify-between gap-3 py-1">
+                    <span className="text-ink/70">{locale === "es" ? "Envío" : "Delivery fee"}</span>{" "}
                     <span className="text-right font-medium text-ink">
-                      {selectedWindow === TENANT.ordering.pickupWindow
-                        ? locale === "es"
-                          ? "Pickup gratis — sin envío"
-                          : "Free pickup — no delivery fee"
-                        : locale === "es"
-                          ? "Según el área o código postal"
-                          : "Varies by area / ZIP code"}
+                      {locale === "es" ? "Pickup gratis, sin envío" : "Free pickup, no delivery fee"}
                     </span>
-                  </div>{" "}
-                  {selectedWindow !== TENANT.ordering.pickupWindow && (
-                    <ul className="mt-1.5 space-y-0.5 text-[11px] text-ink/65">
-                      {TENANT.ordering.deliveryZones.map((z) => (
-                        <li key={z.id} className="flex justify-between gap-3">
-                          <span>{locale === "es" ? z.labelEs : z.label}</span>{" "}
-                          <span className="font-mono">{zoneRate(z)}</span>{" "}
-                        </li>
-                      ))}
-                      <li>
-                        {locale === "es"
-                          ? "Se confirma cuando pones tu dirección o ZIP."
-                          : "Confirmed when you enter your address or ZIP."}{" "}
-                      </li>
-                    </ul>
-                  )}
-                </div>{" "}
+                  </div>
+                ) : (
+                  <div className="my-2 border-t border-ink/10 pt-3">
+                    <DeliveryEstimator compact locale={locale} plan={deliveryPlan} onPlanChange={setDeliveryPlan} />
+                  </div>
+                )}{" "}
                 <div className="mt-1 flex justify-between border-t border-ink/10 pt-2">
                   <span className="font-semibold">
                     {locale === "es" ? "Subtotal de platos" : "Meal subtotal"}
@@ -680,7 +709,16 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                     {quote.total}
                   </span>
                 </div>{" "}
-                <p className="text-right text-[10px] font-medium text-ink/60">{quote.note}</p>
+                <p className="text-right text-[10px] font-medium text-ink/60">{quote.note}</p>{" "}
+                {withDelivery && (
+                  <div className="mt-2 flex justify-between gap-3 border-t border-ink/10 pt-2">
+                    <span className="font-semibold">
+                      {t.delivery.totalLabel}{" "}
+                      <span className="block text-[10px] font-medium text-ink/65">{t.delivery.beforeTax}</span>
+                    </span>{" "}
+                    <span className="font-mono text-sm font-bold text-ground">{withDelivery}</span>
+                  </div>
+                )}
               </div>{" "}
 
               <div className="mt-5 flex flex-col gap-2">

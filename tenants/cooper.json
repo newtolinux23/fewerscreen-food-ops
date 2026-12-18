@@ -59,6 +59,17 @@
     },
     "pickupWindow": "Pickup",
     "eastDfwWindow": "Tuesday · East DFW route",
+    "deliveryEstimate": {
+      "$comment": "Delivery-app style: baseCents covers includedMiles, then perMileCents per extra road mile. Tuned to Chef's quoted zone rates, which always win. Origin = center of Arlington; set it to the kitchen. rangePct = +/- shown; beyond maxMiles Chef quotes it.",
+      "originLat": 32.7007,
+      "originLng": -97.1247,
+      "roadFactor": 1.25,
+      "baseCents": 1500,
+      "includedMiles": 10,
+      "perMileCents": 125,
+      "rangePct": 10,
+      "maxMiles": 60
+    },
     "deliveryZones": [
       {
         "id": "nearby",
@@ -69,7 +80,8 @@
         "match": [
           "arlington",
           "irving"
-        ]
+        ],
+        "zips": ["76001", "76002", "76006", "76010", "76011", "76012", "76013", "76014", "76015", "76016", "76017", "76018", "76019", "75038", "75039", "75060", "75061", "75062", "75063"]
       },
       {
         "id": "mid-cities",
@@ -80,7 +92,8 @@
         "match": [
           "watauga",
           "grapevine"
-        ]
+        ],
+        "zips": ["76051", "76148"]
       },
       {
         "id": "frisco",
@@ -90,7 +103,8 @@
         "maxCents": 5500,
         "match": [
           "frisco"
-        ]
+        ],
+        "zips": ["75033", "75034", "75035", "75036"]
       },
       {
         "id": "east-dfw",
@@ -102,6 +116,7 @@
           "heath",
           "forney"
         ],
+        "zips": ["75032", "75126"],
         "day": "tuesday"
       }
     ]

@@ -1,7 +1,8 @@
 import type { Attribution } from "@/lib/attribution";
+import { estimateDelivery, feeRange } from "@/lib/delivery";
 import { plateName, type OrderPayload } from "@/lib/orders";
 import { quotePlates } from "@/lib/pricing";
-import { TENANT, cateringPackageFor, cateringPriceLabel, formatCents, zoneForAddress, zoneRate } from "@/lib/tenant";
+import { TENANT, cateringPackageFor, cateringPriceLabel, formatCents } from "@/lib/tenant";
 
 /**
  * Kitchen ticket: the order as the kitchen reads it on a phone (SMS / WhatsApp).
@@ -94,6 +95,20 @@ function ticketCode(o: ReceiptOrder, day: Date): string {
   return `#${mmdd}-${last4}`;
 }
 
+/** Tappable WhatsApp reply so Chef can settle the delivery fee; the amount can be edited before sending. */
+function feeReplyLink(o: ReceiptOrder): string | null {
+  const digits = o.customer.phone.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  if (digits.length !== 10) return null;
+  const est = estimateDelivery(o.delivery.address);
+  const cents = o.delivery.feeOfferCents ?? (est?.status === "ok" ? est.maxCents : null);
+  const fee = cents === null ? "$___" : formatCents(cents);
+  const text =
+    o.locale === "es"
+      ? `¡Hola ${o.customer.name}! Te escribe ${TENANT.name}. El delivery de tu pedido sale en ${fee}. ¿Te parece bien?`
+      : `Hi ${o.customer.name}! This is ${TENANT.name}. Delivery for your order would be ${fee}. Does that work?`;
+  return `https://wa.me/1${digits}?text=${encodeURIComponent(text)}`;
+}
+
 export function kitchenReceipt(o: ReceiptOrder, format: ReceiptFormat = "whatsapp", now = new Date()): string {
   const b = (s: string) => (format === "whatsapp" ? `*${s}*` : s);
   const out: string[] = [];
@@ -168,22 +183,29 @@ export function kitchenReceipt(o: ReceiptOrder, format: ReceiptFormat = "whatsap
   if (isPickup || o.delivery.address === "Pickup") {
     section("PICKUP", ["Text customer the spot & time"]);
   } else {
-    const zone = zoneForAddress(o.delivery.address);
+    const est = estimateDelivery(o.delivery.address);
     const lines = [o.delivery.address];
-    lines.push(zone ? `Zone: ${zone.label} · est. ${zoneRate(zone)}` : "Zone: confirm fee by ZIP");
-    if (zone?.day === TENANT.ordering.deliveryDays.eastDfw && !isEast && o.type === "weekly_prep") {
+    lines.push(est?.status === "ok" ? `~${est.miles} mi${est.zone ? ` · ${est.zone.label}` : ""}` : "Area not recognized · check distance");
+    if (est?.status === "ok" && est.zone?.day === TENANT.ordering.deliveryDays.eastDfw && !isEast && o.type === "weekly_prep") {
       lines.push("⚠️ East DFW address on a Monday window");
     }
     section("DROP-OFF", lines);
+
+    const offer = o.delivery.feeOfferCents;
+    const fee = [est?.status === "ok" ? `est. ${feeRange(est)}` : "No estimate · Chef quotes it"];
+    if (offer != null) fee.push(`➡️ ${b(`Customer offers ${formatCents(offer)}`)}`);
+    else if (o.delivery.feeAccepted) fee.push("Customer OK with estimate");
+    const reply = feeReplyLink(o);
+    if (reply) fee.push("Confirm or change it with the customer:", reply);
+    section("DELIVERY FEE · NOT FINAL", fee);
   }
 
   // Money (weekly boxes only; everything else is quoted by Chef)
   if (o.box) {
     const price = quotePlates(Object.fromEntries(o.box.items.map((i) => [i.plateId, i.qty])));
-    const zone = isPickup ? null : zoneForAddress(o.delivery.address);
     section("TOTAL", [
       price ? `Meals  ${price.count} plate${price.count === 1 ? "" : "s"} = ${formatCents(price.subtotalCents)}` : "Meals  price TBD",
-      `Delivery  ${isPickup ? "none (pickup)" : zone ? `est. ${zoneRate(zone)}` : "by ZIP"}`,
+      `Delivery  ${isPickup ? "none (pickup)" : "to confirm, see above"}`,
       "+ sales tax",
     ]);
   } else {
