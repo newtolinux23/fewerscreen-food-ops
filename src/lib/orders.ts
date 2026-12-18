@@ -18,7 +18,7 @@ export interface OrderPayload {
   locale: "en" | "es";
   customer: { name: string; phone: string; email?: string | null };
   delivery: { address: string; window: string | null; preferredDate?: string | null };
-  box?: { tierSize: 5 | 10 | 15; items: OrderItem[] } | null;
+  box?: { tierSize: 5 | 10; items: OrderItem[] } | null;
   mofongoProtein?: MofongoProtein | null;
   modsAllergies?: string | null;
   details?: string | null;
@@ -69,9 +69,10 @@ export function validateOrder(body: unknown): Result<PricedOrder> {
   }
 
   const d = (b.delivery ?? {}) as Record<string, unknown>;
-  const address = str(d.address, 300);
-  if (!address) return { ok: false, error: "missing_address" };
   const window = str(d.window, 60);
+  const isPickup = window === TENANT.ordering.pickupWindow;
+  const address = str(d.address, 300) ?? (isPickup ? "Pickup" : null);
+  if (!address) return { ok: false, error: "missing_address" };
   if (type === "weekly_prep" && (!window || !TENANT.ordering.deliveryWindows.includes(window))) {
     return { ok: false, error: "invalid_window" };
   }
@@ -89,14 +90,14 @@ export function validateOrder(body: unknown): Result<PricedOrder> {
       const r = it as Record<string, unknown>;
       const plateId = String(r.plateId ?? "");
       const qty = Math.floor(Number(r.qty));
-      if (!PLATE_IDS.has(plateId) || !(qty > 0 && qty <= 15)) {
+      if (!PLATE_IDS.has(plateId) || !(qty > 0 && qty <= 10)) {
         return { ok: false, error: "invalid_items" };
       }
       items.push({ plateId, qty });
     }
     const total = items.reduce((a, i) => a + i.qty, 0);
     if (total !== tierSize) return { ok: false, error: "box_incomplete" };
-    box = { tierSize: tierSize as 5 | 10 | 15, items };
+    box = { tierSize: tierSize as 5 | 10, items };
     subtotalCents = unit * tierSize;
   }
 
@@ -168,7 +169,7 @@ export function kitchenSummary(o: Omit<OrderPayload, "attribution"> & { attribut
   }
   if (o.details) parts.push(`Request: ${o.details}`);
   if (o.modsAllergies) parts.push(`Mods/allergies: ${o.modsAllergies}`);
-  if (o.delivery.window) parts.push(`Mon ${o.delivery.window}`);
+  if (o.delivery.window) parts.push(o.delivery.window);
   if (o.delivery.preferredDate) parts.push(`When: ${o.delivery.preferredDate}`);
   parts.push(`Addr: ${o.delivery.address}`);
   if (o.attribution?.src) parts.push(`src=${o.attribution.src}`);

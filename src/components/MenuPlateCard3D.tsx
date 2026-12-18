@@ -9,9 +9,10 @@ import {
   useSpring,
   useTransform,
 } from "framer-motion";
-import { Flame, Minus, Plus, Timer } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import type { PointerEvent } from "react";
-import { COPY, type Locale, type MenuPlate } from "@/data/storefront";
+import { PlateThumb } from "@/components/PlateThumb";
+import { COPY, platePrice, type Locale, type MenuPlate } from "@/data/storefront";
 
 interface MenuPlateCard3DProps {
   plate: MenuPlate;
@@ -30,6 +31,7 @@ export function MenuPlateCard3D({
 }: MenuPlateCard3DProps) {
   const prefersReduced = useReducedMotion();
   const t = COPY[locale].menuSection;
+  const single = platePrice(plate.id);
   const copy = plate[locale];
 
   // GPU-accelerated 3D pointer tilt with spring damping (no React state re-renders)
@@ -96,12 +98,11 @@ export function MenuPlateCard3D({
 
         {/* Plate Image Frame */}
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-t-[25px] bg-ink">
-          <img
-            src={plate.image}
-            alt={copy.name}
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+          <PlateThumb
+            plate={plate}
+            locale={locale}
+            showName
+            className="h-full w-full transition-transform duration-700 ease-out group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
           />
           <div
             aria-hidden="true"
@@ -120,35 +121,25 @@ export function MenuPlateCard3D({
             {copy.badge}
           </div>
 
-          {/* Z-Axis Elevated Price Tag (top-right) */}
+          {/* Price tag (top-right): individual price, and a reminder the dish is in the boxes. */}
           <div
             style={{ transform: prefersReduced ? undefined : "translateZ(38px)" }}
             className="absolute right-3.5 top-3.5 z-10 rounded-2xl border border-accent/45 bg-ink/88 px-3 py-1.5 text-right shadow-[0_10px_24px_rgba(0,0,0,0.35)] backdrop-blur-md"
           >
-            <span className="font-mono text-sm font-bold text-accent">
-              ${plate.price.toFixed(2)}
-            </span>
+            {single !== null && (
+              <span className="block font-mono text-sm font-bold leading-tight text-paper">
+                ${single.toFixed(2)}
+                <span className="ml-1 font-sans text-[10px] font-medium text-paper/70">{t.singlePrice}</span>
+              </span>
+            )}
+            <span className="block text-[11px] font-bold text-accent">{t.inWeeklyBox}</span>
           </div>
 
-          {/* Z-Axis Elevated Macro Pills (bottom-left over photo) */}
-          <div
-            style={{ transform: prefersReduced ? undefined : "translateZ(30px)" }}
-            className="absolute bottom-3 left-3.5 right-3.5 z-10 flex items-center justify-between gap-2"
-          >
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-1 font-mono text-[11px] font-bold text-ink shadow-md">
-                {plate.protein}g {t.protein}
-              </span>
-              <span className="inline-flex items-center rounded-full bg-ink/80 px-2.5 py-1 font-mono text-[11px] font-medium text-paper/90 backdrop-blur-sm">
-                {plate.calories} {t.cal}
-              </span>
-            </div>
-
-            <span className="inline-flex items-center gap-1 rounded-full bg-ink/80 px-2.5 py-1 text-[11px] font-medium text-accent backdrop-blur-sm">
-              <Timer className="h-3 w-3" />
-              {copy.reheat}
+          {!plate.image && (
+            <span className="absolute bottom-3 left-3.5 z-10 rounded-full bg-ink/70 px-2.5 py-1 text-[10px] font-medium text-paper/80 backdrop-blur-sm">
+              {t.noPhoto}
             </span>
-          </div>
+          )}
         </div>
 
         {/* Content Body */}
@@ -160,16 +151,6 @@ export function MenuPlateCard3D({
             <h3 className="font-serif text-xl font-semibold leading-snug tracking-tight text-ink">
               {copy.name}
             </h3>
-            {plate.spicyLevel > 0 && (
-              <span
-                title={locale === "es" ? "Toque especiado" : "Warm chile spice"}
-                className="mt-1 inline-flex shrink-0 items-center text-ground"
-              >
-                {Array.from({ length: plate.spicyLevel }).map((_, i) => (
-                  <Flame key={i} className="h-3.5 w-3.5 fill-current" />
-                ))}
-              </span>
-            )}
           </div>
 
           <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-ground">
@@ -180,30 +161,18 @@ export function MenuPlateCard3D({
             {copy.description}
           </p>
 
-          {/* Compact macro + dietary bar */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-3.5 text-[11px] text-ink/70">
-            <div className="flex items-center gap-3 font-mono">
-              <span>
-                <strong className="text-ink">{plate.carbs}g</strong> {t.carbs}
-              </span>
-              <span>
-                <strong className="text-ink">{plate.fat}g</strong> {t.fat}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {plate.tags
-                .filter((tag) => tag !== "chef-pick" && tag !== "high-protein")
-                .map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-md bg-paper px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink/75 ring-1 ring-ink/10"
-                  >
-                    {tag === "boricua-classic"
-                      ? "BORICUA"
-                      : "PASTA"}
-                  </span>
-                ))}
-            </div>
+          {/* Category tags */}
+          <div className="mt-4 flex flex-wrap gap-1 border-t border-ink/10 pt-3.5">
+            {plate.tags
+              .filter((tag) => tag !== "chef-pick")
+              .map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-md bg-paper px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink/75 ring-1 ring-ink/10"
+                >
+                  {tag === "boricua-classic" ? "BORICUA" : tag === "al-horno" ? "AL HORNO" : "PASTA"}
+                </span>
+              ))}
           </div>
 
           {/* Elevated Add / Quantity Controls */}

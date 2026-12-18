@@ -27,20 +27,19 @@ const jetbrainsMono = JetBrains_Mono({
 
 const OG_TITLE = "The Chef By The Cooper — Puerto Rican Meal Prep & Catering";
 const OG_DESCRIPTION =
-  "Homemade Boricua plates, cooked from scratch every weekend and delivered Monday across Arlington & DFW. Weekly meal prep, Puerto Rican soups, special orders and catering. No contracts.";
+  "Homemade Boricua plates, cooked from scratch every weekend and delivered Monday across Arlington & DFW (Tuesday for East DFW) or ready for pickup. Weekly meal prep boxes, breakfasts, special orders and catering. No contracts.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title:
     "The Chef By The Cooper — Authentic Puerto Rican Meal Prep & Catering | Arlington, TX & DFW",
   description:
-    "Authentic homemade Puerto Rican meal prep and catering in Arlington, TX & DFW. Five rotating Boricua plates — order by Friday 8 PM, cooked fresh Saturday & Sunday, delivered Monday. No contracts, no subscriptions.",
+    "Authentic homemade Puerto Rican meal prep and catering in Arlington, TX & DFW. 5 or 10-meal boxes from a weekly Boricua rotation — order by Friday 8 PM, cooked fresh Saturday & Sunday, delivered Monday. No contracts, no subscriptions.",
   applicationName: TENANT.name,
   keywords: [
     "Puerto Rican meal prep",
     "Puerto Rican food Arlington TX",
     "meal prep DFW",
-    "mofongo Arlington",
     "Puerto Rican catering Dallas Fort Worth",
     "comida puertorriqueña Arlington",
   ],

@@ -9,12 +9,14 @@ import {
   useSpring,
   useTransform,
 } from "framer-motion";
-import { Check, Plus, RotateCcw, Sparkles, Truck } from "lucide-react";
+import { Check, MessageCircle, Plus, RotateCcw, Sparkles, Truck } from "lucide-react";
 import type { PointerEvent } from "react";
+import { PlateThumb } from "@/components/PlateThumb";
 import {
   BOX_TIERS,
   COPY,
   WEEKLY_MENU,
+  whatsappHref,
   type BoxTierSize,
   type Locale,
 } from "@/data/storefront";
@@ -27,6 +29,10 @@ interface HeroMealBox3DProps {
   onAutoFill: () => void;
   onClear: () => void;
   onCheckoutClick: () => void;
+  /** 15+ meals: custom combo (e.g. 10 lunches + 5 breakfasts) arranged by chat. */
+  onCustomCombo: () => void;
+  /** 1–4 single plates or a custom count. */
+  onFlexibleChat: () => void;
 }
 
 export function HeroMealBox3D({
@@ -37,6 +43,8 @@ export function HeroMealBox3D({
   onAutoFill,
   onClear,
   onCheckoutClick,
+  onCustomCombo,
+  onFlexibleChat,
 }: HeroMealBox3DProps) {
   const prefersReduced = useReducedMotion();
   const t = COPY[locale].boxPreview;
@@ -80,7 +88,6 @@ export function HeroMealBox3D({
   const activeTier = BOX_TIERS.find((tier) => tier.size === tierSize) ?? BOX_TIERS[0];
   const progressPct = Math.min(100, Math.round((totalSelected / tierSize) * 100));
   const remaining = Math.max(0, tierSize - totalSelected);
-  const totalProtein = selectedPlateList.reduce((acc, p) => acc + p.protein, 0);
   const estimatedTotal = (Math.max(totalSelected, tierSize) * activeTier.pricePerMeal).toFixed(2);
 
   // Visual slots in the 3D tray (show up to 15 compactly: 5-col grid)
@@ -128,7 +135,7 @@ export function HeroMealBox3D({
           </div>
         </div>
 
-        {/* 5 / 10 / 15 Tier Selector with animated active pill */}
+        {/* 5 / 10 Tier Selector + 15+ custom combo with animated active pill */}
         <div
           style={{ transform: prefersReduced ? undefined : "translateZ(26px)" }}
           className="relative mb-5 grid grid-cols-3 gap-1.5 rounded-2xl border border-paper/12 bg-ground-deep/80 p-1"
@@ -163,15 +170,23 @@ export function HeroMealBox3D({
                     active ? "text-ink/80" : "text-accent"
                   }`}
                 >
-                  {tier.savingsPercent > 0
+                  {tier.savingsDollars > 0
                     ? locale === "es"
-                      ? `-${tier.savingsPercent}%`
-                      : `Save ${tier.savingsPercent}%`
+                      ? `Ahorra $${tier.savingsDollars.toFixed(0)}`
+                      : `Save $${tier.savingsDollars.toFixed(0)}`
                     : `$${tier.pricePerMeal.toFixed(2)}`}
                 </span>
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={onCustomCombo}
+            className="relative rounded-xl px-2 py-2 text-center text-paper/75 transition-colors hover:text-paper"
+          >
+            <span className="relative z-10 block text-xs font-bold sm:text-sm">{t.customTier}</span>
+            <span className="relative z-10 block text-[10px] font-medium text-accent">{t.customTierSub}</span>
+          </button>
         </div>
 
         {/* 3D Isometric Insulated Meal Box Tray Preview */}
@@ -187,7 +202,8 @@ export function HeroMealBox3D({
               {totalSelected} / {tierSize} {t.slotsFilled}
             </span>
             <span className="font-mono text-accent">
-              {totalProtein > 0 ? `${totalProtein}g protein` : "0g protein"}
+              ${activeTier.pricePerMeal.toFixed(2)}
+              {t.perMeal}
             </span>
           </div>
 
@@ -222,10 +238,10 @@ export function HeroMealBox3D({
                         }}
                         className="relative h-full w-full overflow-hidden rounded-xl border border-accent/50 shadow-[0_6px_14px_rgba(0,0,0,0.45)]"
                       >
-                        <img
-                          src={plate.image}
-                          alt={plate[locale].name}
-                          className="h-full w-full object-cover"
+                        <PlateThumb
+                          plate={plate}
+                          locale={locale}
+                          className="h-full w-full"
                         />
                         <div
                           className="absolute inset-x-0 bottom-0 h-1.5"
@@ -321,6 +337,33 @@ export function HeroMealBox3D({
               ${estimatedTotal}
             </span>
           </button>
+        </div>
+        <p className="relative mt-2 text-right text-[10px] text-paper/60">{t.taxNote}</p>
+
+        {/* Flexible counts: 1–4 singles or e.g. 7 meals, via chat / WhatsApp */}
+        <div
+          style={{ transform: prefersReduced ? undefined : "translateZ(22px)" }}
+          className="relative mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper/12 bg-paper/[0.04] px-3 py-2.5 text-[11px]"
+        >
+          <span className="text-paper/80">{t.flexibleTitle}</span>
+          <span className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onFlexibleChat}
+              className="inline-flex items-center gap-1 rounded-lg border border-accent/40 px-2.5 py-1 font-semibold text-paper transition hover:bg-accent/20"
+            >
+              <MessageCircle className="h-3 w-3 text-accent" />
+              {t.flexibleChat}
+            </button>
+            <a
+              href={whatsappHref(t.flexibleMessage)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center rounded-lg bg-brand px-2.5 py-1 font-semibold text-ink transition hover:bg-brand-dark"
+            >
+              {t.flexibleWhatsApp}
+            </a>
+          </span>
         </div>
       </m.div>
     </div>

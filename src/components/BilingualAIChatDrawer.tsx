@@ -13,15 +13,29 @@ import {
 import { useEffect, useRef, useState } from "react";
 import {
   BRAND_CONTACT,
+  BOX_TIERS,
   COPY,
+  CUSTOM_COMBO_SIZE,
   WEEKLY_MENU,
+  FULL_MENU,
+  INDIVIDUAL_PRICING,
+  platePrice,
+  windowLabel,
   type BoxTierSize,
   type ChatIntent,
   type Locale,
 } from "@/data/storefront";
-import { captureAttribution, getAttribution } from "@/lib/attribution";
-import { kitchenSummary, plateName, type OrderPayload } from "@/lib/orders";
-import { TENANT, type MofongoProtein, type OrderType } from "@/lib/tenant";
+import { captureAttribution, getAttribution, type Attribution } from "@/lib/attribution";
+import { plateName, type OrderPayload } from "@/lib/orders";
+import { kitchenReceipt } from "@/lib/receipt";
+import {
+  TENANT,
+  formatCents,
+  zoneForAddress,
+  zoneRate,
+  type MofongoProtein,
+  type OrderType,
+} from "@/lib/tenant";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -123,7 +137,27 @@ const EMPTY_DRAFT: Draft = {
 };
 
 const WINDOWS = TENANT.ordering.deliveryWindows;
+const PICKUP = TENANT.ordering.pickupWindow;
+const EAST_DFW = TENANT.ordering.eastDfwWindow;
+const ROUTE_HOURS = TENANT.ordering.routeHours;
 const NO_MODS = "none";
+
+function zoneLines(locale: Locale): string {
+  return TENANT.ordering.deliveryZones
+    .map((z) => `• ${locale === "es" ? z.labelEs : z.label}: ${zoneRate(z)}`)
+    .join("\n");
+}
+
+function cateringLine(locale: Locale): string {
+  const pk = TENANT.catering.packages
+    .map((p) => `${L(locale, p.name, p.nameEs)} ${formatCents(p.priceCents)}`)
+    .join(" · ");
+  return L(
+    locale,
+    `Catering starts at ${TENANT.catering.minGuests} people: ${pk} (+ tax & delivery by area).`,
+    `El catering empieza desde ${TENANT.catering.minGuests} personas: ${pk} (+ impuestos y envío según el área).`
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* Parsing helpers                                                     */
@@ -152,12 +186,13 @@ function proteinLabel(p: MofongoProtein, locale: Locale) {
 }
 
 function parseWindow(raw: string): string | null {
-  const exact = WINDOWS.find((w) => raw.includes(w));
+  const exact = WINDOWS.find((w) => raw.includes(w) || raw.includes(windowLabel(w, "es")));
   if (exact) return exact;
   const q = raw.toLowerCase();
-  if (/\b9\b|morning|mañana|temprano/.test(q)) return WINDOWS[0] ?? null;
-  if (/\b4\b|evening|noche|after work|late/.test(q)) return WINDOWS[2] ?? null;
-  if (/\b1\b|afternoon|tarde|lunch|mediod/.test(q)) return WINDOWS[1] ?? null;
+  if (/pick ?up|recog|buscar/.test(q)) return PICKUP;
+  if (/tues|martes|east|este|heath|forney/.test(q)) return EAST_DFW;
+  if (/\b11\b|lunch|mediod|almuerzo|late morning/.test(q)) return WINDOWS[1] ?? null;
+  if (/\b8\b|morning|mañana|temprano|early/.test(q)) return WINDOWS[0] ?? null;
   return null;
 }
 
@@ -197,17 +232,39 @@ function fillRemaining(
   return next;
 }
 
-function detectIntent(q: string): ChatIntent | "mofongo" | null {
+const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+const dishKey = (name: string) => fold(name.split(/[(/]/)[0]).trim();
+const firstWord = (name: string) => dishKey(name).split(" ")[0];
+
+/** A catalog dish named in the message (accent-insensitive): full name first, then a unique first word ("pernil"). */
+function findDish(q: string) {
+  const f = fold(q);
+  const full = FULL_MENU.find((d) => {
+    const key = dishKey(d.name);
+    return key.length > 3 && f.includes(key);
+  });
+  if (full) return full;
+  const words = new Set(f.split(/[^a-z]+/));
+  const unique = FULL_MENU.filter(
+    (d) => words.has(firstWord(d.name)) && FULL_MENU.filter((o) => firstWord(o.name) === firstWord(d.name)).length === 1
+  );
+  return unique.length === 1 ? unique[0] : undefined;
+}
+
+function detectIntent(q: string): ChatIntent | "mofongo" | "prices" | null {
+  if (!/^(special order|orden especial):/.test(q) && /(price|precio|cost|cuesta|cuanto|cuánto|how much|\$)/.test(q))
+    return "prices";
   if (/(cater|office|oficina|clinic|clínica|dealership|concesionario|event|evento|party|fiesta|guest|invitad)/.test(q))
     return "catering";
-  if (/(custom|special|especial|personaliz|macro|mid-week|entre semana|mitad)/.test(q))
+  if (/(custom|special|especial|personaliz|macro|mid-week|entre semana|mitad|combo|\b15\b|breakfast|desayuno|coquito|guine|add-on|single|suelto)/.test(q))
     return "special_order";
   if (/(soup|sopa|mondongo|caldo)/.test(q)) return "soups";
   if (/(weekly|semanal|\bbox\b|caja)/.test(q)) return "weekly_prep";
   if (/(mofongo|volc)/.test(q)) return "mofongo";
-  if (/(deliver|monday|lunes|entreg|fee|tarifa|window|ventana|cutoff|viernes|friday)/.test(q))
+  if (/(deliver|monday|lunes|tuesday|martes|entreg|fee|tarifa|window|ventana|cutoff|viernes|friday|pick ?up|recog|zip|zone|zona|area|área)/.test(q))
     return "delivery";
-  if (/(menu|menú|plate|plato|\b(5|10|15)\b)/.test(q)) return "weekly_prep";
+  if (/(menu|menú|plate|plato|\b(5|10)\b)/.test(q)) return "weekly_prep";
   return null;
 }
 
@@ -306,19 +363,21 @@ function buildPayload(
   };
 }
 
-function textKitchenActions(locale: Locale, summary: string): ChatAction[] {
-  const body = encodeURIComponent(summary.slice(0, 900));
+function textKitchenActions(
+  locale: Locale,
+  payload: Omit<OrderPayload, "attribution"> & { attribution?: Attribution }
+): ChatAction[] {
   const digits = TENANT.contact.phoneE164.replace(/\D/g, "");
   return [
     {
       label: L(locale, "Text it to the kitchen", "Enviarlo por texto"),
       type: "link",
-      href: `sms:${TENANT.contact.phoneE164}?&body=${body}`,
+      href: `sms:${TENANT.contact.phoneE164}?&body=${encodeURIComponent(kitchenReceipt(payload, "sms"))}`,
     },
     {
       label: "WhatsApp",
       type: "link",
-      href: `https://wa.me/${digits}?text=${body}`,
+      href: `https://wa.me/${digits}?text=${encodeURIComponent(kitchenReceipt(payload, "whatsapp"))}`,
     },
   ];
 }
@@ -398,22 +457,22 @@ function questionFor(
       return {
         text: L(
           locale,
-          "Which Monday delivery window works for you?",
-          "¿Qué ventana de entrega del lunes te funciona?"
+          `How do you want it? The Monday route runs ${ROUTE_HOURS} in 3-hour windows. Heath, Forney & nearby East DFW go on the Tuesday route. Or pick it up.`,
+          `¿Cómo lo quieres? La ruta del lunes va de ${ROUTE_HOURS} en ventanas de 3 horas. Heath, Forney y el Este de DFW van en la ruta del martes. O pasa a recogerlo.`
         ),
-        actions: WINDOWS.map((w) => ({ label: w, type: "answer" as const, prompt: w })),
+        actions: WINDOWS.map((w) => ({ label: windowLabel(w, locale), type: "answer" as const, prompt: windowLabel(w, locale) })),
       };
     case "when":
       return {
         text: L(
           locale,
-          `When do you need it? Our regular drop is Monday (${WINDOWS.join(", ")}), and we can talk mid-week for special orders.`,
-          `¿Para cuándo lo necesitas? La entrega regular es el lunes (${WINDOWS.join(", ")}), y para órdenes especiales podemos cuadrar entre semana.`
+          `When do you need it? Regular drops are Monday (Tuesday for East DFW), or pickup. Mid-week works too for special orders — just tell me the day.`,
+          `¿Para cuándo lo necesitas? Las entregas regulares son el lunes (martes en el Este de DFW), o pickup. Para órdenes especiales también podemos entre semana — dime el día.`
         ),
         actions: WINDOWS.map((w) => ({
-          label: L(locale, `Monday ${w}`, `Lunes ${w}`),
+          label: windowLabel(w, locale),
           type: "answer" as const,
-          prompt: L(locale, `Monday ${w}`, `Lunes ${w}`),
+          prompt: windowLabel(w, locale),
         })),
       };
     case "address":
@@ -440,8 +499,8 @@ function questionFor(
       return {
         text: L(
           locale,
-          "Tell me what you have in mind — soups (Mondongo, chicken or beef), custom macros, double protein, a mid-week drop, whatever you need.",
-          "Cuéntame qué tienes en mente — sopas (Mondongo, pollo o res), macros a la medida, doble proteína, entrega entre semana, lo que necesites."
+          `Tell me what you have in mind — a ${CUSTOM_COMBO_SIZE}-meal combo (usually 10 lunches + 5 breakfasts), 1–4 single plates, the $45 3-plate combo, the extra-protein 5-meal plan ($89.95), a 7-meal week ($117.47), breakfasts ($9.99), add-ons (guineítos, coquito), custom macros, a mid-week drop, whatever you need.`,
+          `Cuéntame qué tienes en mente — un combo de ${CUSTOM_COMBO_SIZE} (normalmente 10 almuerzos + 5 desayunos), 1–4 platos sueltos, el combo de 3 por $45, el plan extra proteína de 5 ($89.95), una semana de 7 comidas ($117.47), desayunos ($9.99), extras (guineítos, coquito), macros a la medida, entrega entre semana, lo que necesites.`
         ),
       };
     case "eventType":
@@ -461,7 +520,7 @@ function questionFor(
     case "headcount":
       return {
         text: L(locale, "About how many people are we feeding?", "¿Para cuántas personas, más o menos?"),
-        actions: ["15", "25", "50", "100"].map((n) => ({ label: n, type: "answer" as const, prompt: n })),
+        actions: ["10", "15", "25", "50"].map((n) => ({ label: n, type: "answer" as const, prompt: n })),
       };
     case "eventDate":
       return {
@@ -473,7 +532,6 @@ function questionFor(
       };
     case "review": {
       const payload = buildPayload(intake, locale, liveBox, tierSize);
-      const summary = kitchenSummary(payload);
       const lines: string[] = [];
       if (intake.path === "weekly_prep") {
         lines.push(L(locale, `${tierSize}-meal box:`, `Caja de ${tierSize}:`), boxLines(liveBox, locale));
@@ -482,9 +540,29 @@ function questionFor(
       if (d.eventType) lines.push(`${L(locale, "Event", "Evento")}: ${d.eventType} · ${d.headcount ?? "?"} ${L(locale, "people", "personas")} · ${d.eventDate ?? ""}`);
       if (d.mofongoProtein) lines.push(`Volcan Mofongo: ${proteinLabel(d.mofongoProtein, locale)}`);
       lines.push(`${L(locale, "Allergies/changes", "Alergias/cambios")}: ${d.modsAllergies === NO_MODS ? L(locale, "none", "ninguna") : d.modsAllergies}`);
-      if (d.window) lines.push(`${L(locale, "Monday", "Lunes")}: ${d.window}`);
+      if (d.window) lines.push(`${L(locale, "Delivery", "Entrega")}: ${windowLabel(d.window, locale)}`);
       if (d.preferredDate) lines.push(`${L(locale, "When", "Cuándo")}: ${d.preferredDate}`);
-      lines.push(`${L(locale, "Address", "Dirección")}: ${d.address}`);
+      if (d.window === PICKUP) {
+        lines.push(L(locale, "Pickup — Chef texts you the spot and time.", "Pickup — el Chef te textea el lugar y la hora."));
+      } else {
+        lines.push(`${L(locale, "Address", "Dirección")}: ${d.address}`);
+        const zone = d.address ? zoneForAddress(d.address) : null;
+        lines.push(
+          zone
+            ? L(
+                locale,
+                `Delivery fee: about ${zoneRate(zone)} (${zone.label}) — Chef confirms by ZIP.`,
+                `Envío: aprox. ${zoneRate(zone)} (${zone.labelEs}) — el Chef lo confirma por ZIP.`
+              )
+            : L(locale, "Delivery fee: varies by area — Chef confirms by ZIP.", "Envío: varía según el área — el Chef lo confirma por ZIP.")
+        );
+        if (zone?.day === "tuesday" && d.window && d.window !== EAST_DFW) {
+          lines.push(L(locale, "Heads up: your area is on the Tuesday East DFW route.", "Ojo: tu área va en la ruta del martes (Este de DFW)."));
+        }
+      }
+      if (intake.path === "weekly_prep") {
+        lines.push(L(locale, "Meals + tax; delivery added by area.", "Platos + impuestos; el envío se suma según el área."));
+      }
       lines.push(`${L(locale, "Contact", "Contacto")}: ${d.name} · ${d.phone}`);
       return {
         text: `${L(locale, "Here's what I'm sending the kitchen:", "Esto es lo que le paso a la cocina:")}\n\n${lines.join("\n")}`,
@@ -497,7 +575,7 @@ function questionFor(
             type: "submit",
           },
           { label: L(locale, "Start over", "Empezar de nuevo"), type: "restart" },
-          ...textKitchenActions(locale, summary),
+          ...textKitchenActions(locale, payload),
         ],
       };
     }
@@ -535,11 +613,13 @@ function applyAnswer(
       const w = parseWindow(raw);
       if (!w) return { draft: d, retry: L(locale, `Pick one: ${WINDOWS.join(", ")}`, `Escoge una: ${WINDOWS.join(", ")}`) };
       d.window = w;
+      if (w === PICKUP) d.address = d.address ?? "Pickup";
       return { draft: d };
     }
     case "when":
       d.preferredDate = raw.trim().slice(0, 60);
       d.window = parseWindow(raw);
+      if (d.window === PICKUP) d.address = d.address ?? "Pickup";
       return { draft: d };
     case "address":
       if (raw.trim().length < 8 || !/\d/.test(raw)) {
@@ -598,40 +678,68 @@ function startAction(locale: Locale, path: OrderType): ChatAction {
 }
 
 function infoReply(
-  intent: "soups" | "mofongo" | "delivery" | null,
-  locale: Locale
+  intent: "soups" | "mofongo" | "delivery" | "prices" | null,
+  locale: Locale,
+  q = ""
 ): { text: string; actions?: ChatAction[] } {
+  if (intent === "prices") {
+    const P = INDIVIDUAL_PRICING;
+    const boxes = BOX_TIERS.map((t) =>
+      L(
+        locale,
+        `${t.size} meals $${(t.size * t.pricePerMeal).toFixed(2)} ($${t.pricePerMeal.toFixed(2)}/plate)`,
+        `${t.size} platos $${(t.size * t.pricePerMeal).toFixed(2)} ($${t.pricePerMeal.toFixed(2)}/plato)`
+      )
+    ).join("\n• ");
+    const dish = findDish(q);
+    const dp = dish ? platePrice(dish.id) : null;
+    const dishLine =
+      dish && dp !== null
+        ? L(
+            locale,
+            `${dish.name}: $${dp.toFixed(2)} single — ${dish.en.sides}.\n\n`,
+            `${dish.name}: $${dp.toFixed(2)} suelto — ${dish.es.sides}.\n\n`
+          )
+        : "";
+    return {
+      text:
+        dishLine +
+        L(
+          locale,
+          `How pricing works (+ tax):\n• ${boxes}\n• 1–2 plates: individual price (from $${P.minPlate.toFixed(2)})\n• 3-plate combo: $${P.combo3.toFixed(2)}\n• 4 plates: combo + 1 plate at its price\n• Custom 5-meal plan: $${P.customPlan5.toFixed(2)}\n• Extra-protein 5-meal plan: $${P.extraProtein5.toFixed(2)}\n• Custom 7-meal plan: $${P.plan7.toFixed(2)}\n\nDelivery varies by area / ZIP. Every dish and price is under "Full Menu & Prices" on the page.`,
+          `Así son los precios (+ impuestos):\n• ${boxes}\n• 1–2 platos: precio individual (desde $${P.minPlate.toFixed(2)})\n• Combo de 3 platos: $${P.combo3.toFixed(2)}\n• 4 platos: combo + 1 plato a su precio\n• Plan personalizado de 5 comidas: $${P.customPlan5.toFixed(2)}\n• Plan extra proteína de 5 comidas: $${P.extraProtein5.toFixed(2)}\n• Plan personalizado de 7 comidas: $${P.plan7.toFixed(2)}\n\nEl envío varía según el área / ZIP. Todos los platos y precios están en "Menú y Precios" en la página.`
+        ),
+      actions: [startAction(locale, "weekly_prep"), startAction(locale, "special_order")],
+    };
+  }
   if (intent === "soups") {
     return {
       text: L(
         locale,
-        "Our soups are made from scratch every week:\n• Mondongo\n• Sopa de pollo\n• Sopa de res\n\nThey go out as a special order, on their own or with your weekly box.",
-        "Las sopas se hacen desde cero cada semana:\n• Mondongo\n• Sopa de pollo\n• Sopa de res\n\nSalen como orden especial, solas o junto a tu caja semanal."
+        "Puerto Rican soups are coming soon:\n• Mondongo\n• Sopa de pollo\n• Sopa de res\n\nThey're not on the menu yet. In the meantime, check out this week's plates or ask Chef about a special order.",
+        "Las sopas puertorriqueñas vienen muy pronto:\n• Mondongo\n• Sopa de pollo\n• Sopa de res\n\nTodavía no están en el menú. Mientras tanto, mira los platos de esta semana o pregúntale al Chef por una orden especial."
       ),
-      actions: [startAction(locale, "special_order"), startAction(locale, "weekly_prep")],
+      actions: [startAction(locale, "weekly_prep"), startAction(locale, "special_order")],
     };
   }
   if (intent === "mofongo") {
     return {
       text: L(
         locale,
-        "The Volcan Mofongo is Chef's signature: garlicky mashed green plantain built up like a volcano and filled with your choice of beef, chicken or seafood in homemade criollo sauce. You pick the protein when you check out.",
-        "El Volcán Mofongo es el especial del Chef: mofongo de plátano verde con ajo, armado como un volcán y relleno de res, pollo o mariscos en salsa criolla casera. Escoges la proteína al finalizar tu orden."
+        "The Volcán Mofongo isn't in the current weekly rotation. Ask Chef with a special order and we'll let you know when it's back.",
+        "El Volcán Mofongo no está en la rotación de esta semana. Pídeselo al Chef como orden especial y te avisamos cuando regrese."
       ),
-      actions: [
-        { label: L(locale, "+ Add Volcan Mofongo", "+ Agregar Volcán Mofongo"), type: "add-plate", plateId: "volcan-mofongo" },
-        startAction(locale, "weekly_prep"),
-      ],
+      actions: [startAction(locale, "special_order"), startAction(locale, "weekly_prep")],
     };
   }
   if (intent === "delivery") {
     return {
       text: L(
         locale,
-        `How the week works:\n• Order by Friday 8 PM\n• We cook Saturday & Sunday\n• Delivered Monday in your window: ${WINDOWS.join(", ")}\n• Arlington & DFW, small local delivery fee\n\nNo subscription — order the weeks you want.`,
-        `Así funciona la semana:\n• Ordena antes del viernes 8 PM\n• Cocinamos sábado y domingo\n• Entregamos el lunes en tu ventana: ${WINDOWS.join(", ")}\n• Arlington y DFW, con una tarifa local pequeña\n\nSin suscripción — ordenas las semanas que quieras.`
+        `How the week works:\n• Order by Friday 8 PM\n• We cook Saturday & Sunday\n• Monday route ${ROUTE_HOURS}, in 3-hour windows (e.g. 8–11 AM or 11 AM–2 PM)\n• Tuesday route for East DFW (Heath, Forney & nearby)\n• Pickup available\n\nDelivery varies by area / ZIP (confirmed when you give your address):\n${zoneLines("en")}\n\nSpecial orders or mid-week deliveries? Coordinate them with Chef here or on WhatsApp. No subscription — order the weeks you want.`,
+        `Así funciona la semana:\n• Ordena antes del viernes 8 PM\n• Cocinamos sábado y domingo\n• Ruta del lunes ${ROUTE_HOURS}, en ventanas de 3 horas (ej. 8–11 AM o 11 AM–2 PM)\n• Ruta del martes para el Este de DFW (Heath, Forney y cerca)\n• Pickup disponible\n\nEl envío varía según el área / ZIP (se confirma con tu dirección):\n${zoneLines("es")}\n\n¿Órdenes especiales o entregas entre semana? Coordínalas con el Chef aquí o por WhatsApp. Sin suscripción — ordenas las semanas que quieras.`
       ),
-      actions: [startAction(locale, "weekly_prep")],
+      actions: [startAction(locale, "weekly_prep"), startAction(locale, "special_order")],
     };
   }
   return {
@@ -650,16 +758,16 @@ function infoReply(
 
 const INTRO: Record<OrderType, [string, string]> = {
   weekly_prep: [
-    "Let's build your weekly box. I'll ask a few quick things so the kitchen gets it right.",
-    "Vamos a armar tu caja semanal. Te hago unas preguntitas para que la cocina lo haga perfecto.",
+    `Let's build your weekly box — ${BOX_TIERS.map((t) => `${t.size} meals $${(t.size * t.pricePerMeal).toFixed(2)}`).join(" or ")}, + tax & delivery. (1–4 plates, the $45 3-plate combo or 15+ meals? That's a special order.) I'll ask a few quick things so the kitchen gets it right.`,
+    `Vamos a armar tu caja semanal — ${BOX_TIERS.map((t) => `${t.size} platos $${(t.size * t.pricePerMeal).toFixed(2)}`).join(" o ")}, + impuestos y envío. (¿1–4 platos, el combo de 3 por $45 o 15+ platos? Eso va como orden especial.) Te hago unas preguntitas para que la cocina lo haga perfecto.`,
   ],
   special_order: [
     "Special orders are what we love. A few quick questions and Chef will confirm price and timing by text.",
     "Las órdenes especiales son lo nuestro. Unas preguntitas y el Chef te confirma precio y entrega por texto.",
   ],
   catering: [
-    "Let's get your catering quote going. A few details and Chef will text you a quote.",
-    "Vamos con tu cotización de catering. Unos detalles y el Chef te manda la cotización por texto.",
+    `Let's get your catering quote going. ${cateringLine("en")} A few details and Chef will text you a quote.`,
+    `Vamos con tu cotización de catering. ${cateringLine("es")} Unos detalles y el Chef te manda la cotización por texto.`,
   ],
 };
 
@@ -847,12 +955,16 @@ export function BilingualAIChatDrawer({
     const intent = detectIntent(q);
     if (intent === "weekly_prep" || intent === "special_order" || intent === "catering") {
       const prefill: Partial<Draft> = {};
-      const w = WINDOWS.find((win) => trimmed.includes(win));
+      const w = WINDOWS.find((win) => trimmed.includes(win) || trimmed.includes(windowLabel(win, "es")));
       if (w) prefill.window = w;
+      if (w === PICKUP) prefill.address = "Pickup";
+      // Page buttons send "Special order: <what>" — use <what> as the request.
+      const detail = trimmed.match(/^(special order|orden especial):\s*(.+)$/i)?.[2];
+      if (intent === "special_order" && detail) prefill.details = detail;
       startIntake(intent, prefill);
       return;
     }
-    const r = infoReply(intent, locale);
+    const r = infoReply(intent, locale, q);
     pushAi(r.text, r.actions);
   }
 
@@ -861,7 +973,6 @@ export function BilingualAIChatDrawer({
     if (!current || submittingRef.current) return;
     submittingRef.current = true;
     const payload = buildPayload(current, locale, boxRef.current, tierRef.current);
-    const summary = kitchenSummary(payload);
     const endpoint = current.path === "weekly_prep" ? "/api/checkout" : "/api/orders";
     setIsTyping(true);
     try {
@@ -907,7 +1018,7 @@ export function BilingualAIChatDrawer({
           "Online ordering is having a moment. Send this straight to the kitchen and Chef will take it from there — nothing is lost:",
           "El sistema está fallando ahorita. Envía esto directo a la cocina y el Chef se encarga — no se pierde nada:"
         ),
-        textKitchenActions(locale, summary),
+        textKitchenActions(locale, payload),
         false
       );
     } finally {

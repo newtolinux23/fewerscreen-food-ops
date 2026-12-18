@@ -3,6 +3,7 @@
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { Check, ChevronUp, ShoppingBag, X } from "lucide-react";
 import { useState } from "react";
+import { PlateThumb } from "@/components/PlateThumb";
 import {
   BOX_TIERS,
   COPY,
@@ -15,6 +16,8 @@ interface FloatingMealBoxDockProps {
   locale: Locale;
   tierSize: BoxTierSize;
   boxItems: Record<string, number>;
+  /** Hide while the hero builder is on screen (it would cover the countdown on mobile). */
+  hidden?: boolean;
   onCheckoutClick: () => void;
   onAddPlate: (plateId: string) => void;
   onRemovePlate: (plateId: string) => void;
@@ -24,6 +27,7 @@ export function FloatingMealBoxDock({
   locale,
   tierSize,
   boxItems,
+  hidden = false,
   onCheckoutClick,
   onAddPlate,
   onRemovePlate,
@@ -40,7 +44,7 @@ export function FloatingMealBoxDock({
 
   return (
     <AnimatePresence>
-      {totalCount > 0 && (
+      {totalCount > 0 && !hidden && (
         <m.div
           initial={prefersReduced ? { opacity: 1 } : { y: 80, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -81,17 +85,17 @@ export function FloatingMealBoxDock({
                         className="flex items-center justify-between gap-3 rounded-2xl bg-paper/6 p-2"
                       >
                         <div className="flex items-center gap-2.5">
-                          <img
-                            src={plate.image}
-                            alt={plate[locale].name}
-                            className="h-10 w-10 rounded-xl object-cover"
+                          <PlateThumb
+                            plate={plate}
+                            locale={locale}
+                            className="h-10 w-10 rounded-xl"
                           />
                           <div>
                             <div className="text-xs font-semibold text-paper">
                               {plate[locale].name}
                             </div>
-                            <div className="font-mono text-[10px] text-accent">
-                              {plate.protein}g protein · {plate.calories} cal
+                            <div className="text-[10px] text-accent">
+                              {plate[locale].subtitle}
                             </div>
                           </div>
                         </div>
@@ -133,12 +137,13 @@ export function FloatingMealBoxDock({
                 {/* Stacked miniature 3D plate preview */}
                 <div className="flex -space-x-2.5">
                   {selectedEntries.slice(0, 3).map((plate, i) => (
-                    <img
+                    <PlateThumb
                       key={plate.id}
-                      src={plate.image}
-                      alt=""
+                      plate={plate}
+                      locale={locale}
+                      decorative
                       style={{ zIndex: 10 - i }}
-                      className="h-9 w-9 rounded-xl border-2 border-ink object-cover shadow-md"
+                      className="h-9 w-9 rounded-xl border-2 border-ink shadow-md"
                     />
                   ))}
                 </div>

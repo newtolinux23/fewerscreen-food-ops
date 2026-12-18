@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { Clock, Flame } from "lucide-react";
+import { Clock, Flame, MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Locale } from "@/data/storefront";
 
@@ -80,12 +80,17 @@ interface CutoffCountdownProps {
   locale: Locale;
   label: string;
   slotsNote: string;
+  /** Short line under the timer, e.g. special orders / mid-week via WhatsApp. */
+  note?: string;
+  noteHref?: string;
 }
 
 export function CutoffCountdown({
   locale,
   label,
   slotsNote,
+  note,
+  noteHref,
 }: CutoffCountdownProps) {
   const [timeLeft, setTimeLeft] = useState<TimeLeft | null>(null);
 
@@ -146,6 +151,17 @@ export function CutoffCountdown({
         <Flame className="h-3 w-3 shrink-0 text-heat" />
         {slotsNote}
       </p>
+      {note && (
+        <a
+          href={noteHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="-mt-1 inline-flex items-start gap-1 text-[11px] text-paper/80 underline decoration-paper/30 underline-offset-2 transition hover:text-brand"
+        >
+          <MessageCircle className="mt-px h-3 w-3 shrink-0 text-accent" />
+          {note}
+        </a>
+      )}
     </div>
   );
 }

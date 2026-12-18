@@ -14,7 +14,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BilingualAIChatDrawer } from "@/components/BilingualAIChatDrawer";
 import { CateringSection } from "@/components/CateringSection";
 import { CutoffCountdown } from "@/components/CutoffCountdown";
@@ -23,22 +23,27 @@ import { HeroMealBox3D } from "@/components/HeroMealBox3D";
 import { HeroVideoBackground } from "@/components/HeroVideoBackground";
 import { HowTheWeekWorks } from "@/components/HowTheWeekWorks";
 import { TestimonialsSection } from "@/components/TestimonialsSection";
+import { FullMenuSection } from "@/components/FullMenuSection";
 import { WeeklyMenuSection } from "@/components/WeeklyMenuSection";
 import {
   BOX_TIERS,
   BRAND_CONTACT,
   COPY,
   WEEKLY_MENU,
+  distributePlates,
+  whatsappHref,
+  windowLabel,
   type BoxTierSize,
   type Locale,
 } from "@/data/storefront";
-import { TENANT } from "@/lib/tenant";
+import { TENANT, zoneRate } from "@/lib/tenant";
 
 interface StorefrontClientProps {
   hasHeroVideo?: boolean;
 }
 
-const MONDAY_WINDOWS = TENANT.ordering.deliveryWindows;
+const WINDOWS = TENANT.ordering.deliveryWindows;
+const MAX_TIER = Math.max(...BOX_TIERS.map((t) => t.size)) as BoxTierSize;
 
 export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps) {
   const prefersReduced = useReducedMotion();
@@ -47,26 +52,38 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
   // Pre-seed 2 Boricua signature favorites so the 3D Hero Box feels alive immediately
   const [boxItems, setBoxItems] = useState<Record<string, number>>({
     "pechuga-rellena": 1,
-    "volcan-mofongo": 1,
+    "pernil-al-horno": 1,
   });
   const [chatOpen, setChatOpen] = useState(false);
   const [pendingChatPrompt, setPendingChatPrompt] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [selectedWindow, setSelectedWindow] = useState<string>(MONDAY_WINDOWS[0]);
+  const [selectedWindow, setSelectedWindow] = useState<string>(WINDOWS[0]);
+  // The hero already holds the box builder + countdown; the floating bar only shows once it scrolls away
+  // (on mobile it otherwise covered the countdown).
+  const heroRef = useRef<HTMLElement>(null);
+  const [heroVisible, setHeroVisible] = useState(true);
+
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => setHeroVisible(entry.isIntersecting), {
+      rootMargin: "0px 0px -35% 0px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const t = COPY[locale];
 
   function handleAddPlate(plateId: string) {
-    setBoxItems((prev) => {
-      const next = { ...prev, [plateId]: (prev[plateId] || 0) + 1 };
-      const total = Object.values(next).reduce((a, b) => a + b, 0);
-      // Auto-upgrade tier if shopper exceeds current box size
-      if (total > tierSize) {
-        if (total <= 10) setTierSize(10);
-        else setTierSize(15);
-      }
-      return next;
-    });
+    const total = Object.values(boxItems).reduce((a, b) => a + b, 0) + 1;
+    // Past the largest fixed box it becomes a custom combo, arranged with the kitchen.
+    if (total > MAX_TIER) {
+      handleCustomCombo();
+      return;
+    }
+    if (total > tierSize) setTierSize(MAX_TIER);
+    setBoxItems((prev) => ({ ...prev, [plateId]: (prev[plateId] || 0) + 1 }));
   }
 
   function handleRemovePlate(plateId: string) {
@@ -82,22 +99,16 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
   }
 
   function handleAutoFill() {
-    const counts: Record<string, number> = {};
-    const platesPerItem = tierSize / 5; // 1, 2, or 3 of each of the 5 weekly plates
-    for (const plate of WEEKLY_MENU) {
-      counts[plate.id] = platesPerItem;
-    }
-    setBoxItems(counts);
+    setBoxItems(distributePlates(tierSize, WEEKLY_MENU.map((p) => p.id)));
   }
 
   function handleApplyPresetBox(size: BoxTierSize, plateIds: string[]) {
     setTierSize(size);
-    const counts: Record<string, number> = {};
-    const qtyEach = Math.max(1, Math.floor(size / plateIds.length));
-    for (const id of plateIds) {
-      counts[id] = qtyEach;
-    }
-    setBoxItems(counts);
+    setBoxItems(distributePlates(size, plateIds));
+  }
+
+  function handleCustomCombo() {
+    handleOpenChatWithPrompt(t.boxPreview.customPrompt);
   }
 
   function handleSetBox(size: BoxTierSize, counts: Record<string, number>) {
@@ -143,6 +154,9 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
           >
             <a href="#menu" className="transition hover:text-brand">
               {t.nav.menu}
+            </a>
+            <a href="#full-menu" className="transition hover:text-brand">
+              {t.nav.prices}
             </a>
             <a href="#how-it-works" className="transition hover:text-brand">
               {t.nav.howItWorks}
@@ -200,7 +214,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
 
       <main id="top">
         {/* HERO SECTION: Ambient Video + Scrim + Countdown + 3D Meal Box */}
-        <section className="relative flex min-h-[90vh] items-center overflow-hidden bg-ground pb-20 pt-12 text-paper sm:pb-24 sm:pt-16">
+        <section ref={heroRef} className="relative flex min-h-[90vh] items-center overflow-hidden bg-ground pb-20 pt-12 text-paper sm:pb-24 sm:pt-16">
           <HeroVideoBackground videoEnabled={hasHeroVideo} />
 
           <div className="relative z-10 mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-10 lg:px-8">
@@ -227,6 +241,23 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                   {t.hero.headlineAccent}
                 </span>
               </m.h1>
+
+              <m.p
+                initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 22 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: prefersReduced ? 0 : 0.65, delay: 0.09 }}
+                className="mt-5 flex max-w-xl items-center gap-3"
+              >
+                <span aria-hidden="true" className="h-px w-8 shrink-0 bg-accent/60" />
+                <span className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2.5">
+                  <span className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">
+                    {t.hero.signature}
+                  </span>
+                  <span className="font-serif text-base italic text-paper/90 sm:text-lg">
+                    {t.hero.slogan}
+                  </span>
+                </span>
+              </m.p>
 
               <m.p
                 initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 22 }}
@@ -287,6 +318,12 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                   locale={locale}
                   label={t.hero.cutoffLabel}
                   slotsNote={t.hero.slotsNote}
+                  note={t.hero.cutoffNote}
+                  noteHref={whatsappHref(
+                    locale === "es"
+                      ? "¡Hola Chef! Quiero coordinar una orden especial / entrega entre semana."
+                      : "Hi Chef! I'd like to coordinate a special order / mid-week delivery."
+                  )}
                 />
               </m.div>
             </div>
@@ -306,6 +343,14 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 onAutoFill={handleAutoFill}
                 onClear={handleClearBox}
                 onCheckoutClick={() => setCheckoutOpen(true)}
+                onCustomCombo={handleCustomCombo}
+                onFlexibleChat={() =>
+                  handleOpenChatWithPrompt(
+                    locale === "es"
+                      ? "Orden especial: platos sueltos / cantidad a medida"
+                      : "Special order: single plates / custom count"
+                  )
+                }
               />
             </m.div>
           </div>
@@ -316,11 +361,15 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
           locale={locale}
           tierSize={tierSize}
           onTierChange={setTierSize}
+          onCustomCombo={handleCustomCombo}
           boxItems={boxItems}
           onAddPlate={handleAddPlate}
           onRemovePlate={handleRemovePlate}
           onOpenChatWithPrompt={handleOpenChatWithPrompt}
         />
+
+        {/* FULL MENU & INDIVIDUAL PRICES (official price list) */}
+        <FullMenuSection locale={locale} onOpenChatWithPrompt={handleOpenChatWithPrompt} />
 
         {/* HOW THE WEEK WORKS TIMELINE */}
         <HowTheWeekWorks locale={locale} />
@@ -396,6 +445,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
         locale={locale}
         tierSize={tierSize}
         boxItems={boxItems}
+        hidden={heroVisible}
         onCheckoutClick={() => setCheckoutOpen(true)}
         onAddPlate={handleAddPlate}
         onRemovePlate={handleRemovePlate}
@@ -422,7 +472,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Monday Delivery Reservation Summary"
+            aria-label="Delivery Reservation Summary"
             className="fixed inset-0 z-50 flex items-center justify-center p-4"
           >
             <m.div
@@ -453,9 +503,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
               </div>
 
               <h3 className="mt-4 font-serif text-2xl font-semibold">
-                {locale === "es"
-                  ? "Reserva Tu Entrega del Lunes"
-                  : "Reserve Your Monday Delivery"}
+                {locale === "es" ? "Reserva Tu Caja" : "Reserve Your Box"}
               </h3>
               <p className="mt-1.5 text-sm text-ink/75">
                 {locale === "es"
@@ -463,15 +511,15 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                   : `${activeTier.en.label} (${totalCount}/${tierSize} plates selected) · No contracts, no subscriptions.`}
               </p>
 
-              {/* Monday 4-Hour Delivery Window Selector */}
+              {/* Delivery window / Tuesday East DFW / Pickup selector */}
               <div className="mt-4">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/65">
                   {locale === "es"
-                    ? "Ventana de entrega de 4 horas (Lunes)"
-                    : "Preferred Monday 4-Hour Delivery Window"}
+                    ? `Entrega o pickup · ruta del lunes ${TENANT.ordering.routeHours}`
+                    : `Delivery or pickup · Monday route ${TENANT.ordering.routeHours}`}
                 </p>
-                <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-                  {MONDAY_WINDOWS.map((win) => {
+                <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {WINDOWS.map((win) => {
                     const active = selectedWindow === win;
                     return (
                       <button
@@ -484,7 +532,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                             : "border-ink/15 bg-surface text-ink/80 hover:border-ground/50"
                         }`}
                       >
-                        {win}
+                        {windowLabel(win, locale)}
                       </button>
                     );
                   })}
@@ -502,26 +550,50 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 </div>
                 <div className="flex justify-between py-1">
                   <span className="text-ink/70">
-                    {locale === "es" ? "Entrega (Lunes)" : "Monday window"}
+                    {locale === "es" ? "Entrega" : "Delivery"}
                   </span>
                   <span className="font-mono font-semibold text-ink">
-                    {selectedWindow}
+                    {windowLabel(selectedWindow, locale)}
                   </span>
                 </div>
-                <div className="flex justify-between py-1">
-                  <span className="text-ink/70">
-                    {locale === "es" ? "Zona / Tarifa de envío" : "Area / Delivery fee"}
-                  </span>
-                  <span className="font-medium text-ink">
-                    Arlington &amp; DFW (+ local fee)
-                  </span>
+                <div className="py-1">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-ink/70">
+                      {locale === "es" ? "Envío" : "Delivery fee"}
+                    </span>
+                    <span className="text-right font-medium text-ink">
+                      {selectedWindow === TENANT.ordering.pickupWindow
+                        ? locale === "es"
+                          ? "Pickup — sin envío"
+                          : "Pickup — no delivery fee"
+                        : locale === "es"
+                          ? "Varía según el área / ZIP"
+                          : "Varies by area / ZIP code"}
+                    </span>
+                  </div>
+                  {selectedWindow !== TENANT.ordering.pickupWindow && (
+                    <ul className="mt-1.5 space-y-0.5 text-[11px] text-ink/65">
+                      {TENANT.ordering.deliveryZones.map((z) => (
+                        <li key={z.id} className="flex justify-between gap-3">
+                          <span>{locale === "es" ? z.labelEs : z.label}</span>
+                          <span className="font-mono">{zoneRate(z)}</span>
+                        </li>
+                      ))}
+                      <li>
+                        {locale === "es"
+                          ? "Se confirma cuando pones tu dirección o ZIP."
+                          : "Confirmed when you enter your address or ZIP."}
+                      </li>
+                    </ul>
+                  )}
                 </div>
                 <div className="mt-1 flex justify-between border-t border-ink/10 pt-2">
                   <span className="font-semibold">
-                    {locale === "es" ? "Subtotal estimado" : "Estimated meal subtotal"}
+                    {locale === "es" ? "Subtotal de platos" : "Meal subtotal"}
                   </span>
                   <span className="font-mono text-sm font-bold text-ink">
-                    ${estimatedTotal}
+                    ${estimatedTotal}{" "}
+                    <span className="text-[10px] font-medium text-ink/60">{t.boxPreview.taxNote}</span>
                   </span>
                 </div>
               </div>
@@ -533,8 +605,8 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                     setCheckoutOpen(false);
                     handleOpenChatWithPrompt(
                       locale === "es"
-                        ? `Quiero confirmar mi ${activeTier.es.label} · ${selectedWindow}`
-                        : `Confirm my ${activeTier.en.label} · ${selectedWindow}`
+                        ? `Quiero confirmar mi caja semanal ${activeTier.es.label} · ${selectedWindow}`
+                        : `Confirm my weekly box ${activeTier.en.label} · ${selectedWindow}`
                     );
                   }}
                   className="w-full rounded-2xl bg-brand py-3 text-sm font-bold text-ink shadow-md transition hover:bg-brand-dark"

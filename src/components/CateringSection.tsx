@@ -68,7 +68,13 @@ export function CateringSection({
             <StaggerContainer className="mt-7 space-y-3.5">
               {t.packages.map((pkg) => (
                 <StaggerItem key={pkg.name}>
-                  <div className="rounded-2xl border border-ink/10 bg-paper p-4 shadow-sm transition hover:border-ground/45">
+                  <div
+                    className={`rounded-2xl border bg-paper p-4 shadow-sm transition hover:border-ground/45 ${
+                      "highlight" in pkg && pkg.highlight
+                        ? "border-ground/60 ring-2 ring-brand/50"
+                        : "border-ink/10"
+                    }`}
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="font-serif text-lg font-semibold text-ink">
                         {pkg.name}

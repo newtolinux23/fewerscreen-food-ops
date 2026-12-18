@@ -3,7 +3,10 @@
   "id": "cooper",
   "name": "The Chef By The Cooper",
   "domains": {
-    "storefront": ["thechefbythecooper.com", "www.thechefbythecooper.com"],
+    "storefront": [
+      "thechefbythecooper.com",
+      "www.thechefbythecooper.com"
+    ],
     "ops": "eats.fewerscreen.com"
   },
   "contact": {
@@ -17,27 +20,135 @@
     "region": "TX",
     "country": "US"
   },
-  "locale": { "default": "en", "supported": ["en", "es"] },
+  "locale": {
+    "default": "en",
+    "supported": [
+      "en",
+      "es"
+    ]
+  },
   "timezone": "America/Chicago",
   "ordering": {
-    "cutoff": { "weekday": "friday", "time": "20:00" },
-    "cookDays": ["saturday", "sunday"],
+    "cutoff": {
+      "weekday": "friday",
+      "time": "20:00"
+    },
+    "cookDays": [
+      "saturday",
+      "sunday"
+    ],
     "deliveryDay": "monday",
-    "deliveryWindows": ["9:00 AM – 1:00 PM", "1:00 PM – 5:00 PM", "4:00 PM – 8:00 PM"],
+    "deliveryWindows": [
+      "Monday 8:00 AM – 11:00 AM",
+      "Monday 11:00 AM – 2:00 PM",
+      "Tuesday · East DFW route",
+      "Pickup"
+    ],
     "deliveryFeeCents": null,
-    "currency": "USD"
+    "currency": "USD",
+    "deliveryDays": {
+      "regular": "monday",
+      "eastDfw": "tuesday"
+    },
+    "routeHours": "6:00 AM – 1:00 PM",
+    "deliveryWindowsEs": {
+      "Monday 8:00 AM – 11:00 AM": "Lunes 8:00 AM – 11:00 AM",
+      "Monday 11:00 AM – 2:00 PM": "Lunes 11:00 AM – 2:00 PM",
+      "Tuesday · East DFW route": "Martes · Ruta Este de DFW",
+      "Pickup": "Recogido (Pickup)"
+    },
+    "pickupWindow": "Pickup",
+    "eastDfwWindow": "Tuesday · East DFW route",
+    "deliveryZones": [
+      {
+        "id": "nearby",
+        "label": "Arlington / Irving (nearby)",
+        "labelEs": "Arlington / Irving (cerca)",
+        "minCents": 1500,
+        "maxCents": 1848,
+        "match": [
+          "arlington",
+          "irving"
+        ]
+      },
+      {
+        "id": "mid-cities",
+        "label": "Watauga / Grapevine",
+        "labelEs": "Watauga / Grapevine",
+        "minCents": 3500,
+        "maxCents": 3500,
+        "match": [
+          "watauga",
+          "grapevine"
+        ]
+      },
+      {
+        "id": "frisco",
+        "label": "Frisco",
+        "labelEs": "Frisco",
+        "minCents": 5500,
+        "maxCents": 5500,
+        "match": [
+          "frisco"
+        ]
+      },
+      {
+        "id": "east-dfw",
+        "label": "Heath / Forney (Tuesday route)",
+        "labelEs": "Heath / Forney (ruta del martes)",
+        "minCents": 6532,
+        "maxCents": 6532,
+        "match": [
+          "heath",
+          "forney"
+        ],
+        "day": "tuesday"
+      }
+    ]
   },
   "boxTiers": [
-    { "size": 5, "pricePerMealCents": 1450 },
-    { "size": 10, "pricePerMealCents": 1350 },
-    { "size": 15, "pricePerMealCents": 1250 }
+    {
+      "size": 5,
+      "pricePerMealCents": 1400
+    },
+    {
+      "size": 10,
+      "pricePerMealCents": 1300
+    }
   ],
-  "mofongoProteins": ["beef", "chicken", "seafood"],
-  "soups": ["mondongo", "chicken", "beef"],
+  "mofongoProteins": [
+    "beef",
+    "chicken",
+    "seafood"
+  ],
+  "soups": {
+    "status": "coming_soon",
+    "items": [
+      "mondongo",
+      "chicken",
+      "beef"
+    ]
+  },
   "attribution": {
-    "srcValues": ["fb", "ig", "tt", "wa", "repeat"],
-    "utmKeys": ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"],
-    "clickIdKeys": ["fbclid", "gclid", "ttclid"]
+    "srcValues": [
+      "fb",
+      "ig",
+      "tt",
+      "wa",
+      "repeat"
+    ],
+    "utmKeys": [
+      "utm_source",
+      "utm_medium",
+      "utm_campaign",
+      "utm_content",
+      "utm_term"
+    ],
+    "clickIdKeys": [
+      "fbclid",
+      "gclid",
+      "ttclid"
+    ]
   },
   "content": {
     "$comment": "Set reviewsConfirmed to true only once the testimonials in src/data/storefront.ts are real, attributable customer quotes.",
@@ -46,5 +157,99 @@
   "media": {
     "heroVideo": null,
     "ogImage": "/og/cooper-og.jpg"
+  },
+  "customCombo": {
+    "size": 15,
+    "$comment": "Not a fixed tier: built as 10 lunches + 5 breakfasts, coordinated via chat/WhatsApp."
+  },
+  "addOns": [
+    {
+      "id": "guineitos-escabeche",
+      "priceCents": 500,
+      "unit": "order",
+      "seasonal": false
+    },
+    {
+      "id": "coquito",
+      "priceCents": 3000,
+      "unit": "bottle",
+      "seasonal": true
+    }
+  ],
+  "catering": {
+    "minGuests": 10,
+    "packages": [
+      {
+        "id": "fiesta-10",
+        "guests": 10,
+        "priceCents": 16000,
+        "name": "Holiday spread for 10",
+        "nameEs": "Menú festivo para 10"
+      },
+      {
+        "id": "fiesta-15",
+        "guests": 15,
+        "priceCents": 23500,
+        "name": "Holiday spread for 15",
+        "nameEs": "Menú festivo para 15"
+      },
+      {
+        "id": "pernil-10",
+        "guests": 10,
+        "priceCents": 32000,
+        "name": "Full pernil spread for 10",
+        "nameEs": "Pernil completo para 10"
+      },
+      {
+        "id": "large-50",
+        "guests": 50,
+        "maxGuests": 60,
+        "priceCents": 34000,
+        "name": "Large group, 50–60",
+        "nameEs": "Grupo grande, 50–60"
+      }
+    ],
+    "$comment": "Packages from the Square item list (2026-12-17). maxGuests = top of a range. Receipt matches a headcount to the first package whose range contains it."
+  },
+  "individualPricing": {
+    "$comment": "Official price list (prices.pdf, 2026-12-17). Cents, before tax. 1–2 plates at individual price; 3 plates = combo3; 4 plates = combo3 + 1 individual. extraProtein5 / plan7 from the Square item list (square-payments.xlsx, 2026-12-17).",
+    "minPlateCents": 1549,
+    "combo3Cents": 4500,
+    "customPlan5Cents": 8500,
+    "extraProtein5Cents": 8995,
+    "plan7Cents": 11747,
+    "breakfastCents": 999,
+    "plates": {
+      "camarones": 1899,
+      "bistec-encebollado": 1799,
+      "costillas-al-horno": 1749,
+      "pastelon-amarillos": 1749,
+      "pechuga-milanesa": 1749,
+      "salmon-al-horno": 1749,
+      "alitas-de-pollo": 1699,
+      "ensalada-cesar": 1699,
+      "fricase-de-pollo": 1699,
+      "lasana-puertorriquena": 1699,
+      "pastelon-de-papa": 1699,
+      "pechuga-salsa-blanca": 1699,
+      "pechuga-rellena": 1699,
+      "ropa-vieja": 1699,
+      "penne-carne-molida": 1669,
+      "canoa-de-platano": 1649,
+      "chicharron-de-pollo": 1649,
+      "corned-beef": 1649,
+      "masitas-de-cerdo": 1649,
+      "pechuga-a-la-plancha": 1649,
+      "pechuga-salsa-setas": 1649,
+      "pernil-al-horno": 1649,
+      "pimiento-relleno": 1649,
+      "pollo-al-ajillo": 1649,
+      "tiritas-de-pechuga": 1649,
+      "chuleta-al-horno": 1645,
+      "spanish-spaghetti": 1599,
+      "carne-frita": 1549,
+      "pasta-alfredo": 1549,
+      "pollo-asado": 1549
+    }
   }
 }
