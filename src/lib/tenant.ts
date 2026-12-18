@@ -12,6 +12,8 @@ export interface DeliveryZone {
   match: string[];
   zips: string[];
   day?: string;
+  /** Chef's own price for the area, where distance alone doesn't match it. */
+  feeCents?: number;
 }
 
 export interface CateringPackage {
@@ -54,7 +56,7 @@ export interface TenantConfig {
     deliveryWindowsEs: Record<string, string>;
     pickupWindow: string;
     eastDfwWindow: string;
-    /** Areas served on a special route day. */
+    /** Areas with their own price or route day. */
     deliveryZones: DeliveryZone[];
     /** Suggested fee formula. See src/lib/delivery.ts. */
     deliveryEstimate: {
@@ -65,6 +67,9 @@ export interface TenantConfig {
       baseCents: number;
       includedMiles: number;
       perMileCents: number;
+      /** From here each mile costs farPerMileCents. */
+      farFromMiles: number;
+      farPerMileCents: number;
       maxMiles: number;
     };
     deliveryFeeCents: number | null;

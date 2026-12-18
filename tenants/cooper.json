@@ -60,16 +60,26 @@
     "pickupWindow": "Pickup",
     "eastDfwWindow": "Tuesday · East DFW route",
     "deliveryEstimate": {
-      "$comment": "Suggested fee, delivery-app style (DoorDash Drive's published rate): baseCents covers includedMiles, then perMileCents per extra road mile. Origin = center of the kitchen ZIP (76001). Beyond maxMiles Chef quotes it.",
+      "$comment": "Suggested fee, tuned to Chef's own quotes: baseCents covers includedMiles, then perMileCents per road mile up to farFromMiles and farPerMileCents after that. A zone with feeCents overrides it. Origin = center of the kitchen ZIP (76001). Beyond maxMiles Chef quotes it.",
       "originLat": 32.631,
       "originLng": -97.156,
       "roadFactor": 1.25,
-      "baseCents": 975,
-      "includedMiles": 5,
-      "perMileCents": 75,
+      "baseCents": 1500,
+      "includedMiles": 12,
+      "perMileCents": 175,
+      "farFromMiles": 23,
+      "farPerMileCents": 75,
       "maxMiles": 60
     },
     "deliveryZones": [
+      {
+        "id": "irving",
+        "label": "Irving",
+        "labelEs": "Irving",
+        "match": ["irving"],
+        "zips": ["75038", "75039", "75060", "75061", "75062", "75063"],
+        "feeCents": 1848
+      },
       {
         "id": "east-dfw",
         "label": "Heath / Forney (Tuesday route)",
@@ -79,7 +89,8 @@
           "forney"
         ],
         "zips": ["75032", "75126"],
-        "day": "tuesday"
+        "day": "tuesday",
+        "feeCents": 6532
       }
     ]
   },

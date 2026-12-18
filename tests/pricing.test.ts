@@ -147,12 +147,21 @@ const fee = (place: string) => {
   return e?.status === "ok" ? e.feeCents : e?.status ?? null;
 };
 
-test("suggested delivery fee: app-style base + miles from the kitchen ZIP", () => {
-  assert.equal(fee("76001"), 975);
-  const order = ["76001", "Arlington", "Irving", "Dallas", "Plano", "Forney"].map((p) => fee(p) as number);
-  for (let i = 1; i < order.length; i++) assert.ok(order[i] > order[i - 1], `${order}`);
-  const e = estimateDelivery("75023");
-  assert.ok(e?.status === "ok" && e.feeCents === 975 + (e.miles - 5) * 75);
+test("suggested delivery fee lands close to Chef's own prices", () => {
+  const close = (places: string[], cents: number, within: number) => {
+    for (const p of places) assert.ok(Math.abs((fee(p) as number) - cents) <= within, `${p}: ${fee(p)} vs ${cents}`);
+  };
+  close(["76001", "Arlington", "76010", "76011", "76018"], 1500, 0);
+  close(["76006"], 1848, 100);
+  close(["Watauga", "76148", "Grapevine", "76051"], 3500, 300);
+  close(["Frisco", "75033", "75034", "75035", "75036"], 5500, 300);
+  close(["Irving", "75039", "75062"], 1848, 0);
+  close(["Heath", "75032", "Forney", "75126"], 6532, 0);
+});
+
+test("suggested delivery fee grows with distance; Heath/Forney stay on the Tuesday route", () => {
+  const order = ["76001", "Mansfield", "Watauga", "Dallas", "Plano", "Frisco"].map((p) => fee(p) as number);
+  for (let i = 1; i < order.length; i++) assert.ok(order[i] >= order[i - 1], `${order}`);
   for (const p of ["Heath", "Forney 75126"]) {
     const x = estimateDelivery(p);
     assert.ok(x?.status === "ok" && x.zone?.day === "tuesday", p);

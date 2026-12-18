@@ -2,8 +2,9 @@ import places from "@/data/dfw-places.json";
 import { TENANT, formatCents, type DeliveryZone } from "@/lib/tenant";
 
 /**
- * Suggested delivery fee. Same structure the delivery apps use: a base fee that
- * includes the first miles, plus a rate per extra mile. Always a suggestion: the
+ * Suggested delivery fee: a base fee that includes the first miles, plus a rate
+ * per extra mile that drops on long trips. Tuned to Chef's own quotes; areas that
+ * don't follow distance have a fixed price (zone.feeCents). Always a suggestion: the
  * kitchen agrees the final fee with the customer, so it is never charged here.
  * Runs offline from ZIP/city center points; no address leaves the browser.
  */
@@ -15,7 +16,7 @@ export type DeliveryEstimate =
       feeCents: number;
       /** Approximate road miles from the kitchen. */
       miles: number;
-      /** Set when the area goes on a special route day. */
+      /** Set when the area has its own price or route day. */
       zone: DeliveryZone | null;
     }
   | { status: "far"; label: string };
@@ -79,7 +80,11 @@ export function estimateDelivery(text: string): DeliveryEstimate | null {
 
   const miles = Math.round(roadMiles(at));
   if (miles > RULE.maxMiles) return { status: "far", label };
-  const feeCents = RULE.baseCents + Math.max(0, miles - RULE.includedMiles) * RULE.perMileCents;
+  const feeCents =
+    zone?.feeCents ??
+    RULE.baseCents +
+      Math.max(0, Math.min(miles, RULE.farFromMiles) - RULE.includedMiles) * RULE.perMileCents +
+      Math.max(0, miles - RULE.farFromMiles) * RULE.farPerMileCents;
   return { status: "ok", label, feeCents, miles, zone };
 }
 
