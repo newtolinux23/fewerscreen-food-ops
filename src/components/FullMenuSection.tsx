@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, Receipt } from "lucide-react";
+import { MessageCircle, Plus, Receipt } from "lucide-react";
 import { Reveal } from "@/components/Reveal";
 import {
   BOX_TIERS,
@@ -16,6 +16,8 @@ import {
 
 interface FullMenuSectionProps {
   locale: Locale;
+  boxItems: Record<string, number>;
+  onAddPlate: (plateId: string) => void;
   onOpenChatWithPrompt: (prompt: string) => void;
 }
 
@@ -23,7 +25,7 @@ const IN_ROTATION = new Set(WEEKLY_MENU.map((p) => p.id));
 const money = (n: number) => `$${n.toFixed(2)}`;
 
 /** Official price list: pricing rules + every dish with its sides and individual price. */
-export function FullMenuSection({ locale, onOpenChatWithPrompt }: FullMenuSectionProps) {
+export function FullMenuSection({ locale, boxItems, onAddPlate, onOpenChatWithPrompt }: FullMenuSectionProps) {
   const t = COPY[locale].catalog;
   const boxPrices = BOX_TIERS.map((b) => money(b.size * b.pricePerMeal)).join(" / ");
 
@@ -113,16 +115,20 @@ export function FullMenuSection({ locale, onOpenChatWithPrompt }: FullMenuSectio
                     {price !== null && <span className="font-mono text-base font-bold text-ground">{money(price)}</span>}{" "}
                     <button
                       type="button"
-                      aria-label={`${t.orderAria} ${dish.name}`}
+                      aria-label={`${IN_ROTATION.has(dish.id) ? t.addAria : t.orderAria} ${dish.name}`}
                       onClick={() =>
-                        onOpenChatWithPrompt(
-                          locale === "es" ? `Orden especial: ${dish.name}` : `Special order: ${dish.name}`
-                        )
+                        IN_ROTATION.has(dish.id)
+                          ? onAddPlate(dish.id)
+                          : onOpenChatWithPrompt(
+                              locale === "es" ? `Orden especial: ${dish.name}` : `Special order: ${dish.name}`
+                            )
                       }
                       className="inline-flex items-center gap-1 rounded-lg border border-ground/35 px-2.5 py-1 text-[11px] font-bold text-ground transition hover:bg-brand hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ground"
                     >
-                      <MessageCircle className="h-3 w-3" />
-                      {t.order}
+                      {IN_ROTATION.has(dish.id) ? <Plus className="h-3 w-3" /> : <MessageCircle className="h-3 w-3" />}
+                      {IN_ROTATION.has(dish.id)
+                        ? `${t.add}${boxItems[dish.id] ? ` (${boxItems[dish.id]})` : ""}`
+                        : t.order}
                     </button>
                   </div>{" "}
                 </li>

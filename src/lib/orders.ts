@@ -1,8 +1,8 @@
 import { EMPTY_ATTRIBUTION, normalizeSrc, type Attribution } from "@/lib/attribution";
 import { WEEKLY_MENU } from "@/data/storefront";
+import { quotePlates } from "@/lib/pricing";
 import {
   TENANT,
-  tierTotal,
   type MofongoProtein,
   type OrderType,
 } from "@/lib/tenant";
@@ -18,7 +18,8 @@ export interface OrderPayload {
   locale: "en" | "es";
   customer: { name: string; phone: string; email?: string | null };
   delivery: { address: string; window: string | null; preferredDate?: string | null };
-  box?: { tierSize: 5 | 10; items: OrderItem[] } | null;
+  /** tierSize = number of plates in the order (any count up to maxPlatesPerOrder). */
+  box?: { tierSize: number; items: OrderItem[] } | null;
   mofongoProtein?: MofongoProtein | null;
   modsAllergies?: string | null;
   details?: string | null;
@@ -82,22 +83,24 @@ export function validateOrder(body: unknown): Result<PricedOrder> {
   if (type === "weekly_prep") {
     const bx = (b.box ?? {}) as Record<string, unknown>;
     const tierSize = Number(bx.tierSize);
-    const price = tierTotal(tierSize);
-    if (!price) return { ok: false, error: "invalid_tier" };
     const rawItems = Array.isArray(bx.items) ? bx.items : [];
     const items: OrderItem[] = [];
     for (const it of rawItems) {
       const r = it as Record<string, unknown>;
       const plateId = String(r.plateId ?? "");
       const qty = Math.floor(Number(r.qty));
-      if (!PLATE_IDS.has(plateId) || !(qty > 0 && qty <= 10)) {
+      if (!PLATE_IDS.has(plateId) || !(qty > 0 && qty <= TENANT.maxPlatesPerOrder)) {
         return { ok: false, error: "invalid_items" };
       }
       items.push({ plateId, qty });
     }
     const total = items.reduce((a, i) => a + i.qty, 0);
-    if (total !== tierSize) return { ok: false, error: "box_incomplete" };
-    box = { tierSize: tierSize as 5 | 10, items };
+    if (total === 0 || total !== tierSize) return { ok: false, error: "box_incomplete" };
+    const counts: Record<string, number> = {};
+    for (const i of items) counts[i.plateId] = (counts[i.plateId] ?? 0) + i.qty;
+    const price = quotePlates(counts);
+    if (!price) return { ok: false, error: "invalid_items" };
+    box = { tierSize, items };
     subtotalCents = price.subtotalCents;
   }
 
@@ -157,7 +160,7 @@ export function kitchenSummary(o: Omit<OrderPayload, "attribution"> & { attribut
   const parts: string[] = [`[${o.type}]`, o.customer.name, o.customer.phone];
   if (o.box) {
     parts.push(
-      `${o.box.tierSize}-box: ` +
+      `${o.box.tierSize} plates: ` +
         o.box.items.map((i) => `${i.qty}x ${plateName(i.plateId)}`).join(", ")
     );
   }

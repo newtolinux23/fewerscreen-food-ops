@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   title:
     "The Chef By The Cooper — Authentic Puerto Rican Meal Prep & Catering | Arlington, TX & DFW",
   description:
-    "Authentic homemade Puerto Rican meal prep and catering in Arlington, TX & DFW. 5 or 10-meal boxes from a weekly Boricua rotation — order by Friday 8 PM, cooked fresh Saturday & Sunday, delivered Monday. No contracts, no subscriptions.",
+    "Authentic homemade Puerto Rican meal prep and catering in Arlington, TX & DFW. Order any number of plates from a weekly Boricua rotation — order by Friday 8 PM, cooked fresh Saturday & Sunday, delivered Monday. No contracts, no subscriptions.",
   applicationName: TENANT.name,
   keywords: [
     "Puerto Rican meal prep",

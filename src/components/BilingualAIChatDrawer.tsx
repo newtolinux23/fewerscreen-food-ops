@@ -16,11 +16,14 @@ import {
   BOX_TIERS,
   COPY,
   CUSTOM_COMBO_SIZE,
-  WEEKLY_MENU,
   FULL_MENU,
   INDIVIDUAL_PRICING,
   WHATSAPP_URL,
+  builderQuote,
+  cartCount,
+  fillCart,
   platePrice,
+  platesLabel,
   whatsappHref,
   windowLabel,
   type BoxTierSize,
@@ -44,12 +47,11 @@ import {
 /* ------------------------------------------------------------------ */
 
 type ActionType =
-  | "add-plate"
-  | "autofill-tier"
   | "follow-up"
   | "answer"
   | "start"
   | "fill-box"
+  | "empty-cart"
   | "pick-myself"
   | "submit"
   | "restart"
@@ -58,7 +60,6 @@ type ActionType =
 interface ChatAction {
   label: string;
   type: ActionType;
-  plateId?: string;
   tierSize?: BoxTierSize;
   prompt?: string;
   path?: OrderType;
@@ -115,11 +116,8 @@ interface BilingualAIChatDrawerProps {
   onLocaleChange: (locale: Locale) => void;
   pendingPrompt: string | null;
   onConsumePendingPrompt: () => void;
-  onAddPlate: (plateId: string) => void;
-  onApplyPresetBox: (size: BoxTierSize, plateIds: string[]) => void;
-  onSetBox: (size: BoxTierSize, counts: Record<string, number>) => void;
+  onSetBox: (counts: Record<string, number>) => void;
   boxItems: Record<string, number>;
-  tierSize: BoxTierSize;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -143,6 +141,7 @@ const PICKUP = TENANT.ordering.pickupWindow;
 const EAST_DFW = TENANT.ordering.eastDfwWindow;
 const ROUTE_HOURS = TENANT.ordering.routeHours;
 const NO_MODS = "none";
+const CONFIRM_RE = /^(confirm my weekly order|confirmar mi pedido semanal):/i;
 
 function zoneLines(locale: Locale): string {
   return TENANT.ordering.deliveryZones
@@ -166,10 +165,6 @@ function cateringLine(locale: Locale): string {
 /* ------------------------------------------------------------------ */
 
 const L = (locale: Locale, en: string, es: string) => (locale === "es" ? es : en);
-
-function boxCount(items: Record<string, number>) {
-  return Object.values(items).reduce((a, b) => a + b, 0);
-}
 
 function parseProtein(q: string): MofongoProtein | null {
   if (/(beef|res|carne)/.test(q)) return "beef";
@@ -219,21 +214,6 @@ function isCancel(q: string) {
   return /^(cancel|cancelar|start over|empezar de nuevo|reset|reiniciar)\b/.test(q);
 }
 
-/** Fill the remaining slots, favoring plates the shopper has fewest of. */
-function fillRemaining(
-  items: Record<string, number>,
-  size: BoxTierSize
-): Record<string, number> {
-  const next = { ...items };
-  let remaining = size - boxCount(next);
-  while (remaining > 0) {
-    const plate = [...WEEKLY_MENU].sort((a, b) => (next[a.id] ?? 0) - (next[b.id] ?? 0))[0];
-    next[plate.id] = (next[plate.id] ?? 0) + 1;
-    remaining -= 1;
-  }
-  return next;
-}
-
 const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 const dishKey = (name: string) => fold(name.split(/[(/]/)[0]).trim();
@@ -259,7 +239,7 @@ function detectIntent(q: string): ChatIntent | "mofongo" | "prices" | null {
     return "prices";
   if (/(cater|office|oficina|clinic|clínica|dealership|concesionario|event|evento|party|fiesta|guest|invitad)/.test(q))
     return "catering";
-  if (/(custom|special|especial|personaliz|macro|mid-week|entre semana|mitad|combo|\b15\b|breakfast|desayuno|coquito|add-on|single|suelto)/.test(q))
+  if (/(custom|special|especial|personaliz|macro|mid-week|entre semana|mitad|combo|breakfast|desayuno|coquito|add-on|single|suelto)/.test(q))
     return "special_order";
   if (/(soup|sopa|mondongo|caldo)/.test(q)) return "soups";
   if (/(weekly|semanal|\bbox\b|caja)/.test(q)) return "weekly_prep";
@@ -337,8 +317,7 @@ function nextStep(path: OrderType, d: Draft, liveBox: Record<string, number>): S
 function buildPayload(
   intake: Intake,
   locale: Locale,
-  liveBox: Record<string, number>,
-  tierSize: BoxTierSize
+  liveBox: Record<string, number>
 ): OrderPayload {
   const d = intake.draft;
   const items = Object.entries(liveBox)
@@ -353,7 +332,7 @@ function buildPayload(
       window: d.window,
       preferredDate: d.preferredDate,
     },
-    box: intake.path === "weekly_prep" ? { tierSize, items } : null,
+    box: intake.path === "weekly_prep" ? { tierSize: cartCount(liveBox), items } : null,
     mofongoProtein: d.mofongoProtein,
     modsAllergies: d.modsAllergies === NO_MODS ? null : d.modsAllergies,
     details: d.details,
@@ -372,14 +351,14 @@ function textKitchenActions(
   const digits = TENANT.contact.phoneE164.replace(/\D/g, "");
   return [
     {
-      label: L(locale, "Text it to the kitchen", "Enviarlo por texto"),
-      type: "link",
-      href: `sms:${TENANT.contact.phoneE164}?&body=${encodeURIComponent(kitchenReceipt(payload, "sms"))}`,
-    },
-    {
       label: "WhatsApp",
       type: "link",
       href: `https://wa.me/${digits}?text=${encodeURIComponent(kitchenReceipt(payload, "whatsapp"))}`,
+    },
+    {
+      label: L(locale, "Text it to the kitchen", "Enviarlo por texto"),
+      type: "link",
+      href: `sms:${TENANT.contact.phoneE164}?&body=${encodeURIComponent(kitchenReceipt(payload, "sms"))}`,
     },
   ];
 }
@@ -395,35 +374,36 @@ function questionFor(
   step: StepKey,
   intake: Intake,
   locale: Locale,
-  liveBox: Record<string, number>,
-  tierSize: BoxTierSize
+  liveBox: Record<string, number>
 ): { text: string; actions?: ChatAction[] } {
   const d = intake.draft;
   switch (step) {
     case "box": {
-      const count = boxCount(liveBox);
-      if (count === tierSize) {
+      const quote = builderQuote(liveBox, locale);
+      const pick: ChatAction = { label: L(locale, "I'll pick them", "Los escojo yo"), type: "pick-myself" };
+      if (quote.count === 0) {
         return {
           text: L(
             locale,
-            `Here's your ${tierSize}-meal box right now:\n${boxLines(liveBox, locale)}\n\nLook good?`,
-            `Así va tu caja de ${tierSize}:\n${boxLines(liveBox, locale)}\n\n¿Todo bien así?`
+            "Your cart is empty. Pick any dishes and any number of plates, or I can start you with a mix of this week's menu.",
+            "Tu carrito está vacío. Escoge los platos y la cantidad que quieras, o te armo una mezcla del menú de esta semana."
           ),
           actions: [
-            { label: L(locale, "Looks good", "Así está perfecto"), type: "answer", prompt: L(locale, "Looks good", "Sí, perfecto") },
-            { label: L(locale, "Let me change plates", "Quiero cambiar platos"), type: "pick-myself" },
+            pick,
+            ...BOX_TIERS.map((b) => ({ label: L(locale, `Mix of ${b.size}`, `Mezcla de ${b.size}`), type: "fill-box" as const, tierSize: b.size })),
           ],
         };
       }
       return {
         text: L(
           locale,
-          `You've got ${count} of ${tierSize} plates picked${count ? `:\n${boxLines(liveBox, locale)}` : "."}\n\nWant me to fill the rest with a mix of this week's plates, or would you rather pick them yourself?`,
-          `Llevas ${count} de ${tierSize} platos${count ? `:\n${boxLines(liveBox, locale)}` : "."}\n\n¿Te completo la caja con una mezcla del menú de esta semana, o prefieres escogerlos tú?`
+          `Here's your order, ${platesLabel(quote.count, locale)} for ${quote.total}:\n${boxLines(liveBox, locale)}\n\nLook good?`,
+          `Así va tu pedido, ${platesLabel(quote.count, locale)} por ${quote.total}:\n${boxLines(liveBox, locale)}\n\n¿Todo bien así?`
         ),
         actions: [
-          { label: L(locale, "Fill the rest for me", "Complétala tú"), type: "fill-box" },
-          { label: L(locale, "I'll pick them", "Los escojo yo"), type: "pick-myself" },
+          { label: L(locale, "Looks good", "Así está perfecto"), type: "answer", prompt: L(locale, "Looks good", "Sí, perfecto") },
+          { label: L(locale, "Let me change plates", "Quiero cambiar platos"), type: "pick-myself" },
+          { label: COPY[locale].boxPreview.clear, type: "empty-cart" },
         ],
       };
     }
@@ -501,8 +481,8 @@ function questionFor(
       return {
         text: L(
           locale,
-          `Tell me what you have in mind — a ${CUSTOM_COMBO_SIZE}-meal combo (usually 10 lunches + 5 breakfasts), 1–4 single plates, the $45 3-plate combo, a custom plan, breakfasts ($9.99), coquito (seasonal), custom macros, a mid-week drop, whatever you need.`,
-          `Cuéntame qué tienes en mente — un combo de ${CUSTOM_COMBO_SIZE} (normalmente 10 almuerzos + 5 desayunos), 1–4 platos sueltos, el combo de 3 por $45, un plan personalizado, desayunos ($9.99), coquito (de temporada), macros a la medida, entrega entre semana, lo que necesites.`
+          `Tell me what you have in mind — a ${CUSTOM_COMBO_SIZE}-meal combo (usually 10 lunches + 5 breakfasts), a custom plan, breakfasts ($9.99), coquito (seasonal), custom macros, a mid-week drop, whatever you need.`,
+          `Cuéntame qué tienes en mente — un combo de ${CUSTOM_COMBO_SIZE} (normalmente 10 almuerzos + 5 desayunos), un plan personalizado, desayunos ($9.99), coquito (de temporada), macros a la medida, entrega entre semana, lo que necesites.`
         ),
       };
     case "eventType":
@@ -533,10 +513,10 @@ function questionFor(
         ),
       };
     case "review": {
-      const payload = buildPayload(intake, locale, liveBox, tierSize);
+      const payload = buildPayload(intake, locale, liveBox);
       const lines: string[] = [];
       if (intake.path === "weekly_prep") {
-        lines.push(L(locale, `${tierSize}-meal box:`, `Caja de ${tierSize}:`), boxLines(liveBox, locale));
+        lines.push(`${platesLabel(cartCount(liveBox), locale)}:`, boxLines(liveBox, locale));
       }
       if (d.details) lines.push(`${L(locale, "Request", "Pedido")}: ${d.details}`);
       if (d.eventType) lines.push(`${L(locale, "Event", "Evento")}: ${d.eventType} · ${d.headcount ?? "?"} ${L(locale, "people", "personas")} · ${d.eventDate ?? ""}`);
@@ -563,7 +543,11 @@ function questionFor(
         }
       }
       if (intake.path === "weekly_prep") {
-        lines.push(L(locale, "Meals + tax; delivery added by area.", "Platos + impuestos; el envío se suma según el área."));
+        lines.push(
+          d.window === PICKUP
+            ? L(locale, `Meals: ${builderQuote(liveBox, locale).total} + tax`, `Platos: ${builderQuote(liveBox, locale).total} + impuestos`)
+            : L(locale, `Meals: ${builderQuote(liveBox, locale).total} + tax & delivery by area`, `Platos: ${builderQuote(liveBox, locale).total} + impuestos y delivery según el área`)
+        );
       }
       lines.push(`${L(locale, "Contact", "Contacto")}: ${d.name} · ${d.phone}`);
       return {
@@ -572,7 +556,7 @@ function questionFor(
           {
             label:
               intake.path === "weekly_prep"
-                ? L(locale, "Pay securely with Square", "Pagar seguro con Square")
+                ? L(locale, "Place my order", "Enviar mi pedido")
                 : L(locale, "Send it to the kitchen", "Enviar a la cocina"),
             type: "submit",
           },
@@ -598,7 +582,7 @@ function applyAnswer(
         d.boxConfirmed = true;
         return { draft: d };
       }
-      return { draft: d, retry: L(locale, "Tap “Looks good” when your box is ready, or I can fill it for you.", "Toca “Así está perfecto” cuando tu caja esté lista, o te la completo yo.") };
+      return { draft: d, retry: L(locale, "Tap “Looks good” when your order is ready, or change your plates.", "Toca “Así está perfecto” cuando tu pedido esté listo, o cambia tus platos.") };
     case "mofongo": {
       const p = parseProtein(q);
       if (!p) return { draft: d, retry: L(locale, "Beef, chicken, or seafood?", "¿Res, pollo o mariscos?") };
@@ -708,8 +692,8 @@ function infoReply(
         dishLine +
         L(
           locale,
-          `How pricing works (+ tax):\n• ${boxes}\n• 1–2 plates: individual price (from $${P.minPlate.toFixed(2)})\n• 3-plate combo: $${P.combo3.toFixed(2)}\n• 4 plates: 3-plate combo + 1 plate at its own price\n• Custom plans: get a quote on WhatsApp\n\nDelivery fee varies by area / ZIP code. Pickup is free. Every dish and price is under "Full Menu & Prices" on the page.`,
-          `Así son los precios (+ impuestos):\n• ${boxes}\n• 1–2 platos: precio individual (desde $${P.minPlate.toFixed(2)})\n• Combo de 3 platos: $${P.combo3.toFixed(2)}\n• 4 platos: combo de 3 + 1 plato a su precio individual\n• Planes personalizados: cotiza por WhatsApp\n\nTarifa de delivery según el área o código postal. El pickup es gratis. Todos los platos y precios están en "Menú y Precios" en la página.`
+          `How pricing works (+ tax):\n• ${boxes}\n• In between: $14.00/plate from 5, $13.00/plate from 10\n• 1–2 plates: individual price (from $${P.minPlate.toFixed(2)})\n• 3-plate combo: $${P.combo3.toFixed(2)}\n• 4 plates: 3-plate combo + 1 plate at its own price\n• Custom plans: get a quote on WhatsApp\n\nDelivery fee varies by area / ZIP code. Pickup is free. Every dish and price is under "Full Menu & Prices" on the page.`,
+          `Así son los precios (+ impuestos):\n• ${boxes}\n• Otras cantidades: $14.00/plato desde 5, $13.00/plato desde 10\n• 1–2 platos: precio individual (desde $${P.minPlate.toFixed(2)})\n• Combo de 3 platos: $${P.combo3.toFixed(2)}\n• 4 platos: combo de 3 + 1 plato a su precio individual\n• Planes personalizados: cotiza por WhatsApp\n\nTarifa de delivery según el área o código postal. El pickup es gratis. Todos los platos y precios están en "Menú y Precios" en la página.`
         ),
       actions: [
         startAction(locale, "weekly_prep"),
@@ -767,8 +751,8 @@ function infoReply(
 
 const INTRO: Record<OrderType, [string, string]> = {
   weekly_prep: [
-    `Let's build your weekly box — ${BOX_TIERS.map((t) => `${t.size} meals $${(t.size * t.pricePerMeal).toFixed(2)}`).join(" or ")}, + tax & delivery. (1–4 plates, the $45 3-plate combo or 15+ meals? That's a special order.) I'll ask a few quick things so the kitchen gets it right.`,
-    `Vamos a armar tu caja semanal — ${BOX_TIERS.map((t) => `${t.size} platos $${(t.size * t.pricePerMeal).toFixed(2)}`).join(" o ")}, + impuestos y envío. (¿1–4 platos, el combo de 3 por $45 o 15+ platos? Eso va como orden especial.) Te hago unas preguntitas para que la cocina lo haga perfecto.`,
+    "Let's put your weekly order together. Order any number of plates: 3 for $45.00, 5 for $70.00, 10 for $130.00, + tax & delivery.",
+    "Vamos a armar tu pedido semanal. Ordena la cantidad que quieras: 3 por $45.00, 5 por $70.00, 10 por $130.00, + impuestos y delivery.",
   ],
   special_order: [
     "Special orders are what we love. A few quick questions and Chef will confirm price and timing by text.",
@@ -791,11 +775,8 @@ export function BilingualAIChatDrawer({
   onLocaleChange,
   pendingPrompt,
   onConsumePendingPrompt,
-  onAddPlate,
-  onApplyPresetBox,
   onSetBox,
   boxItems,
-  tierSize,
 }: BilingualAIChatDrawerProps) {
   const prefersReduced = useReducedMotion();
   const t = COPY[locale].chat;
@@ -812,10 +793,8 @@ export function BilingualAIChatDrawer({
   const submittingRef = useRef(false);
   // Latest box/intake for handlers that run after async parent updates.
   const boxRef = useRef(boxItems);
-  const tierRef = useRef(tierSize);
   const intakeRef = useRef(intake);
   boxRef.current = boxItems;
-  tierRef.current = tierSize;
 
   function setIntakeSync(next: Intake | null) {
     intakeRef.current = next;
@@ -910,7 +889,7 @@ export function BilingualAIChatDrawer({
     const step = nextStep(next.path, next.draft, liveBox);
     const moved = { ...next, step };
     setIntakeSync(moved);
-    const q = questionFor(step, moved, locale, liveBox, tierRef.current);
+    const q = questionFor(step, moved, locale, liveBox);
     pushAi(lead ? `${lead}\n\n${q.text}` : q.text, q.actions);
   }
 
@@ -941,22 +920,23 @@ export function BilingualAIChatDrawer({
         }
         pushAi(
           L(locale, "Want to send it as is, or start over?", "¿Lo envío así, o empezamos de nuevo?"),
-          questionFor("review", current, locale, boxRef.current, tierRef.current).actions
+          questionFor("review", current, locale, boxRef.current).actions
         );
         return;
       }
-      if (current.step === "box" && boxCount(boxRef.current) !== tierRef.current) {
-        // "Looks good" on an incomplete box: re-show the fill / pick options.
-        const q2 = questionFor("box", current, locale, boxRef.current, tierRef.current);
+      if (current.step === "box" && cartCount(boxRef.current) === 0) {
+        // "Looks good" on an empty cart: re-show the fill / pick options.
+        const q2 = questionFor("box", current, locale, boxRef.current);
         pushAi(q2.text, q2.actions);
         return;
       }
       const { draft, retry } = applyAnswer(current, trimmed, locale);
       if (retry) {
         setIntakeSync({ ...current, draft });
-        pushAi(retry, questionFor(current.step, current, locale, boxRef.current, tierRef.current).actions);
+        pushAi(retry, questionFor(current.step, current, locale, boxRef.current).actions);
         return;
       }
+      if (current.step === "box") draft.boxSnapshot = boxRef.current;
       advance({ ...current, draft });
       return;
     }
@@ -982,7 +962,7 @@ export function BilingualAIChatDrawer({
     const current = intakeRef.current;
     if (!current || submittingRef.current) return;
     submittingRef.current = true;
-    const payload = buildPayload(current, locale, boxRef.current, tierRef.current);
+    const payload = buildPayload(current, locale, boxRef.current);
     const endpoint = current.path === "weekly_prep" ? "/api/checkout" : "/api/orders";
     setIsTyping(true);
     try {
@@ -1001,6 +981,7 @@ export function BilingualAIChatDrawer({
       }
       if (res.ok) {
         setIntakeSync(null);
+        if (current.path === "weekly_prep") onSetBox({});
         pushAi(
           current.path === "weekly_prep"
             ? L(locale, "¡Listo! Your box is on the list. Chef will text you a payment link and confirm your Monday window.", "¡Listo! Tu caja está en la lista. El Chef te textea el enlace de pago y confirma tu ventana del lunes.")
@@ -1025,8 +1006,8 @@ export function BilingualAIChatDrawer({
       pushAi(
         L(
           locale,
-          "Online ordering is having a moment. Send this straight to the kitchen and Chef will take it from there — nothing is lost:",
-          "El sistema está fallando ahorita. Envía esto directo a la cocina y el Chef se encarga — no se pierde nada:"
+          "One last step: send your order to the kitchen. Tap WhatsApp or text and press send. Chef confirms it and tells you how to pay.",
+          "Un último paso: envía tu pedido a la cocina. Toca WhatsApp o texto y dale enviar. El Chef lo confirma y te dice cómo pagar."
         ),
         textKitchenActions(locale, payload),
         false
@@ -1040,20 +1021,25 @@ export function BilingualAIChatDrawer({
   useEffect(() => {
     if (open && pendingPrompt) {
       const current = intakeRef.current;
+      if (CONFIRM_RE.test(pendingPrompt)) {
+        // Checkout: the cart and window are already chosen, so go straight to the open questions.
+        const prev = current?.path === "weekly_prep" ? current.draft : EMPTY_DRAFT;
+        const w = WINDOWS.find((win) => pendingPrompt.includes(win) || pendingPrompt.includes(windowLabel(win, "es"))) ?? null;
+        const address = w === PICKUP ? "Pickup" : prev.address === "Pickup" ? null : prev.address;
+        pushUser(pendingPrompt);
+        advance(
+          { path: "weekly_prep", step: "box", draft: { ...prev, boxConfirmed: true, boxSnapshot: boxRef.current, window: w, address } },
+          boxRef.current,
+          L(locale, "Got it. A few quick questions and you're done.", "Perfecto. Unas preguntitas y terminamos.")
+        );
+        onConsumePendingPrompt();
+        return;
+      }
       const intent = detectIntent(pendingPrompt.toLowerCase());
       if (current && intent === current.path && intent !== "weekly_prep") {
-        // The builder sends its current 1–4 plates and window ("3 plates: …"): those replace the earlier pick.
-        const plates = pendingPrompt.match(/^(?:special order|orden especial):\s*(\d+ (?:plates?|platos?): .+)$/i)?.[1];
         // Same path tapped again: keep the answers so far, re-ask the open question.
         pushUser(pendingPrompt);
-        if (plates) {
-          const w = WINDOWS.find((win) => plates.includes(win) || plates.includes(windowLabel(win, "es"))) ?? null;
-          const address = w === PICKUP ? "Pickup" : current.draft.address === "Pickup" ? null : current.draft.address;
-          const preferredDate = w ? windowLabel(w, locale) : null;
-          advance({ ...current, draft: { ...current.draft, details: plates, window: w, preferredDate, address } });
-        } else {
-          advance(current);
-        }
+        advance(current);
       } else {
         // A page button is never the answer to the open question, so leave that intake first.
         setIntakeSync(null);
@@ -1063,6 +1049,17 @@ export function BilingualAIChatDrawer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, pendingPrompt]);
+
+  // The cart changed on the page after it was confirmed here: show the new one before going on.
+  useEffect(() => {
+    const current = intakeRef.current;
+    if (!open || pendingPrompt || !current || current.path !== "weekly_prep" || !current.draft.boxConfirmed) return;
+    const old = current.draft.boxSnapshot ?? {};
+    const ids = new Set([...Object.keys(old), ...Object.keys(boxItems)]);
+    if ([...ids].every((id) => (old[id] ?? 0) === (boxItems[id] ?? 0))) return;
+    advance({ ...current, draft: { ...current.draft, boxConfirmed: false, boxSnapshot: null } }, boxItems);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, boxItems, pendingPrompt]);
 
   function handleActionClick(action: ChatAction) {
     const current = intakeRef.current;
@@ -1089,43 +1086,31 @@ export function BilingualAIChatDrawer({
         void submitOrder();
         return;
       case "fill-box": {
-        const filled = fillRemaining(boxRef.current, tierRef.current);
-        onSetBox(tierRef.current, filled);
+        const filled = fillCart(boxRef.current, action.tierSize ?? 5);
+        onSetBox(filled);
         boxRef.current = filled;
         pushUser(action.label);
         if (current) {
           advance(
             { ...current, draft: { ...current.draft, boxConfirmed: true, boxSnapshot: filled } },
             filled,
-            L(locale, `Done — your box:\n${boxLines(filled, locale)}`, `Listo — tu caja:\n${boxLines(filled, locale)}`)
+            L(locale, `Done — your order, ${builderQuote(filled, locale).total}:\n${boxLines(filled, locale)}`, `Listo — tu pedido, ${builderQuote(filled, locale).total}:\n${boxLines(filled, locale)}`)
           );
         }
         return;
       }
+      case "empty-cart":
+        onSetBox({});
+        boxRef.current = {};
+        pushUser(action.label);
+        if (current) advance({ ...current, draft: { ...current.draft, boxConfirmed: false, boxSnapshot: null } }, {});
+        return;
       case "pick-myself":
         onOpenChange(false);
         window.setTimeout(() => document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" }), 250);
         pushAi(
           L(locale, "Go ahead and pick your plates — when you come back, tap “Looks good” and we'll keep going.", "Dale, escoge tus platos — cuando regreses, toca “Así está perfecto” y seguimos."),
           [{ label: L(locale, "Looks good", "Así está perfecto"), type: "answer", prompt: L(locale, "Looks good", "Sí, perfecto") }],
-          false
-        );
-        return;
-      case "add-plate":
-        if (!action.plateId) return;
-        onAddPlate(action.plateId);
-        pushAi(
-          L(locale, `Added ${plateName(action.plateId, "en")} to your box.`, `Agregué ${plateName(action.plateId, "es")} a tu caja.`),
-          current ? undefined : [startAction(locale, "weekly_prep")],
-          false
-        );
-        return;
-      case "autofill-tier":
-        if (!action.tierSize) return;
-        onApplyPresetBox(action.tierSize, WEEKLY_MENU.map((p) => p.id));
-        pushAi(
-          L(locale, `Your ${action.tierSize}-meal box is loaded with this week's plates.`, `Tu caja de ${action.tierSize} está cargada con los platos de esta semana.`),
-          current ? undefined : [startAction(locale, "weekly_prep")],
           false
         );
         return;

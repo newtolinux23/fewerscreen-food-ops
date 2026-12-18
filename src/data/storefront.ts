@@ -24,7 +24,7 @@ export function dishPhoto(id: string): string | undefined {
   return PHOTO_IDS.has(id) ? `/images/menu/${id}.jpg` : undefined;
 }
 
-/** Fixed-price box sizes. 15+ meals are a custom combo arranged by chat/WhatsApp. */
+/** Price breaks shown as shortcuts. Customers can order any number of plates. */
 export type BoxTierSize = 5 | 10;
 
 export const CUSTOM_COMBO_SIZE = TENANT.customCombo.size;
@@ -110,49 +110,45 @@ export const BOX_TIERS: BoxTier[] = [
   },
 ];
 
-/**
- * What the builder shows for the plates picked so far. Rules live in quotePlates();
- * an empty box shows the price of the selected box size.
- */
-export function builderQuote(items: Record<string, number>, tierSize: BoxTierSize, locale: Locale) {
+/** What the cart shows for the plates picked so far. Rules live in quotePlates(). */
+export function builderQuote(items: Record<string, number>, locale: Locale) {
   const es = locale === "es";
   const q = quotePlates(items);
-  const boxSize = q ? q.boxSize : tierSize;
-  const box = TENANT.boxTiers.find((t) => t.size === boxSize);
-  const discount = box?.discountCents ?? 0;
-  const base = box ? box.size * box.pricePerMealCents : 0;
-  const total = formatCents(q ? q.subtotalCents : base - discount);
+  if (!q) return { count: 0, total: formatCents(0), note: es ? "Tu carrito está vacío" : "Your cart is empty" };
   let note: string;
-  if (boxSize) {
-    note = discount
-      ? es
-        ? `Caja de ${boxSize}: ${formatCents(base)} − ${formatCents(discount)} de descuento`
-        : `${boxSize}-meal box: ${formatCents(base)} − ${formatCents(discount)} discount`
-      : es
-        ? `Caja de ${boxSize} comidas`
-        : `${boxSize}-meal box`;
+  if (q.kind === "box") {
+    note = `${q.count} × ${formatCents(q.baseCents / q.count)}`;
+    if (q.discountCents) note += ` − ${formatCents(q.discountCents)} ${es ? "de descuento" : "discount"}`;
     note += es ? " · + impuestos y delivery" : " · + tax & delivery";
   } else {
     const label = {
       singles: es ? "Precio individual de cada plato" : "Each plate at its own price",
       combo3: es ? "Combo de 3 platos" : "3-plate combo",
       combo3plus1: es ? "Combo de 3 + 1 plato" : "3-plate combo + 1 plate",
-      box: "",
-    }[q?.kind ?? "box"];
+    }[q.kind];
     note = `${label} · ${es ? "+ impuestos" : "+ tax"}`;
   }
-  return { total, note, boxSize, count: q?.count ?? 0 };
+  return { count: q.count, total: formatCents(q.subtotalCents), note };
 }
 
-/** Spread `size` meals across the given plate ids as evenly as possible, in order. */
-export function distributePlates(size: number, plateIds: string[]): Record<string, number> {
-  const counts: Record<string, number> = {};
-  if (!plateIds.length) return counts;
-  for (let i = 0; i < size; i++) {
-    const id = plateIds[i % plateIds.length];
-    counts[id] = (counts[id] ?? 0) + 1;
+/** Top the cart up to `size` plates, keeping every pick and favoring dishes with the fewest. */
+export function fillCart(items: Record<string, number>, size: number): Record<string, number> {
+  const next = { ...items };
+  let remaining = size - cartCount(next);
+  while (remaining > 0) {
+    const plate = [...WEEKLY_MENU].sort((a, b) => (next[a.id] ?? 0) - (next[b.id] ?? 0))[0];
+    next[plate.id] = (next[plate.id] ?? 0) + 1;
+    remaining -= 1;
   }
-  return counts;
+  return next;
+}
+
+export function cartCount(items: Record<string, number>): number {
+  return Object.values(items).reduce((a, b) => a + b, 0);
+}
+
+export function platesLabel(n: number, locale: Locale): string {
+  return `${n} ${locale === "es" ? (n === 1 ? "plato" : "platos") : n === 1 ? "plate" : "plates"}`;
 }
 
 const slot = (n: number) => `var(--color-plate-${(n % 5) + 1})`;
@@ -474,32 +470,34 @@ export const COPY = {
     },
     boxPreview: {
       title: "Your Interactive Meal Box",
-      subtitle: "Choose 5 or 10 meals + tax & delivery — no contracts, delivered fresh Monday.",
-      autoFill: "Auto-Fill My Box",
-      customTier: "15+ Custom",
+      subtitle: "Pick any number of plates. Best prices at 5 and 10. No contracts, delivered fresh Monday.",
+      autoFill: (goal: number) => `Fill to ${goal}`,
+      customTier: "Custom",
       customTierSub: "Combo",
       customPrompt: "Special order: Custom / 15-meal combo (10 lunches + 5 breakfasts)",
-      flexibleTitle: "Need 1–4 plates (3 for $45) or a custom count?",
+      flexibleTitle: "Want breakfasts, coquito or a custom plan?",
       flexibleChat: "Ask in chat",
       flexibleWhatsApp: "WhatsApp",
-      flexibleMessage: "Hi Chef! I'd like to order ___ plates (1–4 singles, the 3-plate combo, or a custom count like 7). Dishes: ___",
+      flexibleMessage: "Hi Chef! I'd like to ask about breakfasts, coquito or a custom plan: ___",
       taxNote: "+ tax & delivery",
-      clear: "Reset",
+      clear: "Empty cart",
+      emptied: "Cart emptied",
+      undo: "Undo",
+      emptyHint: "Pick any dish to start",
       perMeal: "/plate",
       total: "Est. Box Total",
       slotsFilled: "plates selected",
-      complete: "Box Complete · Ready for Monday Delivery!",
-      remaining: (n: number) =>
-        `Add ${n} more ${n === 1 ? "plate" : "plates"} to complete your box`,
-      checkoutCta: "Reserve My Box",
+      complete: "Ready to order whenever you are",
+      remaining: (n: number, goal: number) => `Order now, or add ${n} more for the ${goal}-meal price`,
+      checkoutCta: "Checkout",
       deliveryNote: "Mon 3-hr windows · Tue East DFW · Free pickup",
     },
     menuSection: {
       eyebrow: "Weekly Puerto Rican Rotation",
       title: "Cooked Fresh. Rotated Weekly.",
       subtitle:
-        "Hit + to add any dish to your 5 or 10-meal box. No artificial flavors, no preservatives — same as we'd cook at home.",
-      includedNote: "Every dish is included in the 5 and 10-meal boxes. Ordering fewer than 5? See individual prices & combos below.",
+        "Hit + to add any dish, as many as you want. No artificial flavors, no preservatives — same as we'd cook at home.",
+      includedNote: "Order any number of plates: 3 for $45.00, $14.00 each from 5, $13.00 each from 10.",
       singlePrice: "single",
       noPhoto: "Photo coming soon",
       inWeeklyBox: "Included in boxes",
@@ -507,8 +505,8 @@ export const COPY = {
       filterBoricua: "Boricua Classics",
       filterHorno: "Al Horno",
       filterPasta: "Pasta Favorites",
-      add: "Add to Box",
-      inBox: "In Box",
+      add: "Add to Cart",
+      inBox: "In Cart",
       addOnsTitle: "Breakfasts, Add-Ons & Seasonal",
       addOnsBody: "Add these to your week — tell us in chat or WhatsApp and Chef adds them to your order.",
       addOnAsk: "Add to my order",
@@ -537,13 +535,15 @@ export const COPY = {
       ruleFourBody: "3-plate combo + 1 plate at its individual price, plus tax.",
       ruleFourExtra: "+ 1 plate",
       customPlansCta: "Custom Plans — Get a Quote on WhatsApp",
-      ruleBoxes: "5 or 10-meal boxes",
-      ruleBoxesBody: "5 meals at $14.00/plate. 10 meals: $140.00 minus an automatic $10.00 discount ($13.00/plate). Plus tax and delivery by area.",
+      ruleBoxes: "5 or more plates",
+      ruleBoxesBody: "5 for $70.00, 10 for $130.00 ($140.00 minus an automatic $10.00). Any count works: $14.00/plate from 5, $13.00/plate from 10. Plus tax and delivery by area.",
       from: "From",
       perPlate: "/plate",
       thisWeek: "This week",
       order: "Order",
       orderAria: "Order by chat:",
+      add: "Add",
+      addAria: "Add to cart:",
     },
     timeline: {
       eyebrow: "How The Week Works",
@@ -554,7 +554,7 @@ export const COPY = {
         {
           day: "MON – FRI 8 PM",
           title: "Order Your Weekly or Custom Box",
-          desc: "Pick a 5 or 10-meal box from the weekly rotation—or ask for a custom combo (like 10 lunches + 5 breakfasts), single plates or mid-week meal prep. Zero subscriptions required.",
+          desc: "Pick any number of plates from the weekly rotation—or ask for a custom combo (like 10 lunches + 5 breakfasts) or mid-week meal prep. Zero subscriptions required.",
         },
         {
           day: "SATURDAY & SUNDAY",
@@ -680,7 +680,7 @@ export const COPY = {
       title: "The Chef By The Cooper",
       subtitle: "Ordering line · EN | ES",
       greeting:
-        "¡Wepa! You've reached The Chef By The Cooper's kitchen in Arlington. What are we cooking for you?\n\n1. Weekly meal prep — 5 or 10 plates, order by Friday 8 PM, delivered Monday\n2. Special order — 15-meal combos, single plates, breakfasts, add-ons, mid-week, allergy swaps\n3. Catering — from 10 people: offices, clinics, dealerships, family parties\n\nTap one below or just tell me what you need.",
+        "¡Wepa! You've reached The Chef By The Cooper's kitchen in Arlington. What are we cooking for you?\n\n1. Weekly meal prep — any number of plates, order by Friday 8 PM, delivered Monday\n2. Special order — custom combos, breakfasts, add-ons, mid-week, allergy swaps\n3. Catering — from 10 people: offices, clinics, dealerships, family parties\n\nTap one below or just tell me what you need.",
       placeholder: "Ask about the menu, delivery, catering…",
       send: "Send",
       chips: [
@@ -724,32 +724,34 @@ export const COPY = {
     },
     boxPreview: {
       title: "Tu Caja Semanal Interactiva",
-      subtitle: "Elige 5 o 10 platos + impuestos y envío — sin contratos, entrega fresca el lunes.",
-      autoFill: "Llenar Mi Caja",
-      customTier: "15+ a Medida",
+      subtitle: "Elige la cantidad que quieras. Mejores precios con 5 y 10. Sin contratos, entrega fresca el lunes.",
+      autoFill: (goal: number) => `Llenar hasta ${goal}`,
+      customTier: "A Medida",
       customTierSub: "Combo",
       customPrompt: "Orden especial: Combo de 15 a medida (10 almuerzos + 5 desayunos)",
-      flexibleTitle: "¿Necesitas 1–4 platos (3 por $45) o una cantidad distinta?",
+      flexibleTitle: "¿Quieres desayunos, coquito o un plan a tu medida?",
       flexibleChat: "Pregunta por chat",
       flexibleWhatsApp: "WhatsApp",
-      flexibleMessage: "¡Hola Chef! Quiero ordenar ___ platos (1–4 sueltos, el combo de 3 o una cantidad como 7). Platos: ___",
+      flexibleMessage: "¡Hola Chef! Quiero preguntar por desayunos, coquito o un plan a mi medida: ___",
       taxNote: "+ impuestos y envío",
-      clear: "Reiniciar",
+      clear: "Vaciar carrito",
+      emptied: "Carrito vacío",
+      undo: "Deshacer",
+      emptyHint: "Escoge cualquier plato para empezar",
       perMeal: "/plato",
       total: "Total Estimado",
       slotsFilled: "platos elegidos",
-      complete: "¡Caja Completa · Lista para el Lunes!",
-      remaining: (n: number) =>
-        `Agrega ${n} ${n === 1 ? "plato más" : "platos más"} para completar tu caja`,
-      checkoutCta: "Reservar Mi Caja",
+      complete: "Listo para ordenar cuando quieras",
+      remaining: (n: number, goal: number) => `Ordena ya, o agrega ${n} más para el precio de ${goal}`,
+      checkoutCta: "Ordenar",
       deliveryNote: "Lun ventanas de 3h · Mar Este DFW · Pickup gratis",
     },
     menuSection: {
       eyebrow: "Rotación Semanal Puertorriqueña",
       title: "Cocinado Fresco. Menú Nuevo Cada Semana.",
       subtitle:
-        "Dale + para agregar cualquier plato a tu caja de 5 o 10. Sin sabores artificiales ni conservantes — como lo haríamos en casa.",
-      includedNote: "Todos los platos vienen incluidos en las cajas de 5 y 10. ¿Menos de 5? Mira los precios individuales y combos más abajo.",
+        "Dale + para agregar cualquier plato, los que quieras. Sin sabores artificiales ni conservantes — como lo haríamos en casa.",
+      includedNote: "Ordena la cantidad que quieras: 3 por $45.00, $14.00 c/u desde 5, $13.00 c/u desde 10.",
       singlePrice: "suelto",
       noPhoto: "Foto próximamente",
       inWeeklyBox: "Incluido en cajas",
@@ -758,7 +760,7 @@ export const COPY = {
       filterHorno: "Al Horno",
       filterPasta: "Pastas Favoritas",
       add: "Agregar",
-      inBox: "En tu Caja",
+      inBox: "En tu Carrito",
       addOnsTitle: "Desayunos, Extras y de Temporada",
       addOnsBody: "Agrégalos a tu semana — dinos por chat o WhatsApp y el Chef los suma a tu orden.",
       addOnAsk: "Agregar a mi orden",
@@ -787,13 +789,15 @@ export const COPY = {
       ruleFourBody: "Combo de 3 + 1 plato a su precio individual, más impuestos.",
       ruleFourExtra: "+ 1 plato",
       customPlansCta: "Planes Personalizados — Cotiza por WhatsApp",
-      ruleBoxes: "Cajas de 5 o 10",
-      ruleBoxesBody: "5 comidas a $14.00/plato. 10 comidas: $140.00 menos $10.00 de descuento automático ($13.00/plato). Más impuestos y delivery según el área.",
+      ruleBoxes: "5 platos o más",
+      ruleBoxesBody: "5 por $70.00, 10 por $130.00 ($140.00 menos $10.00 automático). Cualquier cantidad: $14.00/plato desde 5, $13.00/plato desde 10. Más impuestos y delivery según el área.",
       from: "Desde",
       perPlate: "/plato",
       thisWeek: "Esta semana",
       order: "Ordenar",
       orderAria: "Ordenar por chat:",
+      add: "Agregar",
+      addAria: "Agregar al carrito:",
     },
     timeline: {
       eyebrow: "Cómo Funciona La Semana",
@@ -804,7 +808,7 @@ export const COPY = {
         {
           day: "LUN – VIE 8 PM",
           title: "Ordena Tu Caja Semanal o Especial",
-          desc: "Elige una caja de 5 o 10 de la rotación semanal—o pide un combo a medida (como 10 almuerzos + 5 desayunos), platos sueltos o meal prep entre semana. Sin suscripción obligatoria.",
+          desc: "Elige la cantidad de platos que quieras de la rotación semanal—o pide un combo a medida (como 10 almuerzos + 5 desayunos) o meal prep entre semana. Sin suscripción obligatoria.",
         },
         {
           day: "SÁBADO Y DOMINGO",
@@ -931,7 +935,7 @@ export const COPY = {
       title: "The Chef By The Cooper",
       subtitle: "Línea de pedidos · EN | ES",
       greeting:
-        "¡Wepa! Llegaste a la cocina de The Chef By The Cooper en Arlington. ¿Qué te cocinamos?\n\n1. Meal prep semanal — 5 o 10 platos, ordena antes del viernes 8 PM y te llega el lunes\n2. Orden especial — combos de 15, platos sueltos, desayunos, extras, entre semana, cambios por alergias\n3. Catering — desde 10 personas: oficinas, clínicas, concesionarios, fiestas familiares\n\nToca una opción o dime qué necesitas.",
+        "¡Wepa! Llegaste a la cocina de The Chef By The Cooper en Arlington. ¿Qué te cocinamos?\n\n1. Meal prep semanal — la cantidad que quieras, ordena antes del viernes 8 PM y te llega el lunes\n2. Orden especial — combos a medida, desayunos, extras, entre semana, cambios por alergias\n3. Catering — desde 10 personas: oficinas, clínicas, concesionarios, fiestas familiares\n\nToca una opción o dime qué necesitas.",
       placeholder: "Pregunta por el menú, entregas, catering…",
       send: "Enviar",
       chips: [

@@ -160,7 +160,7 @@ create table if not exists public.orders (
   preferred_date          text,            -- free text for special/catering
 
   -- weekly_prep
-  tier_size               smallint check (tier_size in (5, 10, 15)),
+  tier_size               smallint constraint orders_tier_size_check check (tier_size between 1 and 100), -- number of plates
   mofongo_protein         public.mofongo_protein,
 
   -- all paths
@@ -198,6 +198,10 @@ create table if not exists public.orders (
 
   constraint weekly_prep_has_box check (order_type <> 'weekly_prep' or tier_size is not null)
 );
+
+-- Databases created before any-count carts only allowed 5, 10 or 15 plates.
+alter table public.orders drop constraint if exists orders_tier_size_check;
+alter table public.orders add constraint orders_tier_size_check check (tier_size between 1 and 100);
 create index if not exists orders_tenant_week_idx    on public.orders (tenant_id, week_of, status);
 create index if not exists orders_tenant_created_idx on public.orders (tenant_id, created_at desc);
 create index if not exists orders_tenant_type_idx    on public.orders (tenant_id, order_type, status);

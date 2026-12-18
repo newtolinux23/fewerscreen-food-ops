@@ -40,10 +40,19 @@ test("10 plates: $140.00 minus automatic $10.00 = $130.00", () => {
   assert.equal(q?.subtotalCents, 13000);
 });
 
-test("6-9 plates are priced as the 10-meal box being filled; 0 and 11+ have no quote", () => {
-  for (const n of [6, 7, 8, 9]) assert.equal(cents({ "pechuga-rellena": n }), 13000);
+test("any other count: $14.00 a plate from 5, $13.00 a plate from 10", () => {
+  const expected: Record<number, number> = { 6: 8400, 7: 9800, 8: 11200, 9: 12600, 11: 14300, 12: 15600, 15: 19500, 30: 39000 };
+  for (const [n, c] of Object.entries(expected)) assert.equal(cents({ "pechuga-rellena": Number(n) }), c, `${n} plates`);
+});
+
+test("adding a plate never lowers the total", () => {
+  for (const id of ["carne-frita", "camarones", "pechuga-rellena"])
+    for (let n = 2; n <= 30; n++) assert.ok(cents({ [id]: n })! >= cents({ [id]: n - 1 })!, `${id} ${n}`);
+});
+
+test("empty cart and more than the maximum have no price", () => {
   assert.equal(quotePlates({}), null);
-  assert.equal(quotePlates({ "pechuga-rellena": 11 }), null);
+  assert.equal(quotePlates({ "pechuga-rellena": 31 }), null);
 });
 
 const order = (size: number, items: { plateId: string; qty: number }[]) => ({
@@ -55,11 +64,24 @@ const order = (size: number, items: { plateId: string; qty: number }[]) => ({
   subtotalCents: 1,
 });
 
-test("server prices boxes itself and ignores client prices", () => {
-  for (const [size, expected] of [[5, 7000], [10, 13000]]) {
-    const r = validateOrder(order(size, [{ plateId: "pechuga-rellena", qty: size }]));
-    assert.equal(r.ok && r.value.subtotalCents, expected);
+test("server accepts any count, prices it itself and ignores client prices", () => {
+  const p = 1699;
+  const expected: Record<number, number> = { 1: p, 2: 2 * p, 3: 4500, 4: 4500 + p, 5: 7000, 7: 9800, 10: 13000, 12: 15600 };
+  for (const [n, c] of Object.entries(expected)) {
+    const r = validateOrder(order(Number(n), [{ plateId: "pechuga-rellena", qty: Number(n) }]));
+    assert.equal(r.ok && r.value.subtotalCents, c, `${n} plates`);
   }
+});
+
+test("server rejects empty, oversized and mismatched carts", () => {
+  const err = (size: number, items: { plateId: string; qty: number }[]) => {
+    const r = validateOrder(order(size, items));
+    return r.ok ? null : r.error;
+  };
+  assert.equal(err(0, []), "box_incomplete");
+  assert.equal(err(7, [{ plateId: "pechuga-rellena", qty: 5 }]), "box_incomplete");
+  assert.equal(err(31, [{ plateId: "pechuga-rellena", qty: 31 }]), "invalid_items");
+  assert.equal(err(40, [{ plateId: "pechuga-rellena", qty: 20 }, { plateId: "pernil-al-horno", qty: 20 }]), "invalid_items");
 });
 
 test("server rejects Volcan Mofongo in a weekly box", () => {

@@ -106,6 +106,7 @@
       }
     ]
   },
+  "maxPlatesPerOrder": 30,
   "boxTiers": [
     {
       "size": 5,

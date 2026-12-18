@@ -1,35 +1,39 @@
 "use client";
 
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { Check, ChevronUp, ShoppingBag, X } from "lucide-react";
+import { ChevronUp, ShoppingBag, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { PlateThumb } from "@/components/PlateThumb";
 import {
-  BOX_TIERS,
   COPY,
   WEEKLY_MENU,
   builderQuote,
-  type BoxTierSize,
+  platesLabel,
   type Locale,
 } from "@/data/storefront";
 
 interface FloatingMealBoxDockProps {
   locale: Locale;
-  tierSize: BoxTierSize;
   boxItems: Record<string, number>;
   /** Hide while the hero builder is on screen (it would cover the countdown on mobile). */
   hidden?: boolean;
   onCheckoutClick: () => void;
+  onEmpty: () => void;
+  /** True for a few seconds after emptying, to offer an undo. */
+  canUndo: boolean;
+  onUndo: () => void;
   onAddPlate: (plateId: string) => void;
   onRemovePlate: (plateId: string) => void;
 }
 
 export function FloatingMealBoxDock({
   locale,
-  tierSize,
   boxItems,
   hidden = false,
   onCheckoutClick,
+  onEmpty,
+  canUndo,
+  onUndo,
   onAddPlate,
   onRemovePlate,
 }: FloatingMealBoxDockProps) {
@@ -38,13 +42,26 @@ export function FloatingMealBoxDock({
 
   const selectedEntries = WEEKLY_MENU.filter((p) => (boxItems[p.id] || 0) > 0);
   const totalCount = Object.values(boxItems).reduce((a, b) => a + b, 0);
-  const activeTier = BOX_TIERS.find((t) => t.size === tierSize) ?? BOX_TIERS[0];
-  const pct = Math.min(100, Math.round((totalCount / tierSize) * 100));
-  const quote = builderQuote(boxItems, tierSize, locale);
+  const quote = builderQuote(boxItems, locale);
   const t = COPY[locale].boxPreview;
 
   return (
     <AnimatePresence>
+      {totalCount === 0 && canUndo && (
+        <m.div
+          key="undo"
+          role="status"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed bottom-4 left-4 right-20 z-30 mx-auto flex max-w-xs items-center justify-between gap-3 rounded-2xl border border-paper/18 bg-ground/95 px-4 py-3 text-sm text-paper shadow-lg sm:right-24"
+        >
+          <span>{t.emptied}</span>
+          <button type="button" onClick={onUndo} className="rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-ink hover:bg-brand-dark">
+            {t.undo}
+          </button>
+        </m.div>
+      )}
       {totalCount > 0 && !hidden && (
         <m.div
           initial={prefersReduced ? { opacity: 1 } : { y: 80, opacity: 0 }}
@@ -65,7 +82,7 @@ export function FloatingMealBoxDock({
               >
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-[0.14em] text-brand">
-                    {activeTier[locale].label} · {totalCount}/{tierSize}
+                    {platesLabel(totalCount, locale)} · {quote.total}
                   </span>
                   <button
                     type="button"
@@ -129,14 +146,14 @@ export function FloatingMealBoxDock({
 
           {/* Compact Floating 3D-layered Meal Box Pill */}
           <div className="relative overflow-hidden rounded-2xl border border-paper/18 bg-ground/92 p-2.5 text-paper shadow-[0_20px_50px_color-mix(in_srgb,var(--color-ink)_45%,transparent)] backdrop-blur-xl">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setExpanded((e) => !e)}
                 className="flex min-w-0 items-center gap-3 text-left"
               >
                 {/* Stacked miniature 3D plate preview */}
-                <div className="flex -space-x-2.5">
+                <div className="hidden -space-x-2.5 sm:flex">
                   {selectedEntries.slice(0, 3).map((plate, i) => (
                     <PlateThumb
                       key={plate.id}
@@ -151,44 +168,36 @@ export function FloatingMealBoxDock({
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-xs font-bold">
-                    <ShoppingBag className="h-3.5 w-3.5 text-accent" />
-                    <span className="font-mono text-accent">
-                      {totalCount}/{tierSize}
-                    </span>
-                    <span className="truncate text-paper/85">
-                      {activeTier[locale].label}
-                    </span>
+                    <ShoppingBag className="hidden h-3.5 w-3.5 shrink-0 text-accent sm:block" />
+                    <span className="whitespace-nowrap">{platesLabel(totalCount, locale)}</span>
                     <ChevronUp
-                      className={`h-3.5 w-3.5 text-paper/60 transition-transform ${
+                      className={`h-3.5 w-3.5 shrink-0 text-paper/60 transition-transform ${
                         expanded ? "rotate-180" : ""
                       }`}
-                    />
-                  </div>
-                  <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-paper/12 sm:w-40">
-                    <m.div
-                      animate={{ width: `${pct}%` }}
-                      transition={{ type: "spring", stiffness: 260, damping: 28 }}
-                      className="h-full rounded-full"
-                      style={{
-                        background:
-                          pct >= 100
-                            ? "linear-gradient(90deg, var(--color-accent), var(--color-brand))"
-                            : "linear-gradient(90deg, var(--color-heat), var(--color-accent))",
-                      }}
                     />
                   </div>
                 </div>
               </button>
 
+              <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onEmpty}
+                aria-label={t.clear}
+                title={t.clear}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-paper/20 text-paper/80 transition hover:border-paper/45 hover:text-paper"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>{" "}
               <button
                 type="button"
                 onClick={onCheckoutClick}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-bold text-ink shadow-md transition hover:bg-brand-dark active:scale-[0.98]"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand px-2.5 py-2 text-xs sm:px-3.5 font-bold text-ink shadow-md transition hover:bg-brand-dark active:scale-[0.98]"
               >
-                {totalCount >= tierSize && <Check className="h-3.5 w-3.5 text-ink" />}
-                <span className="hidden sm:inline">{t.checkoutCta}</span>{" "}
+                <span>{t.checkoutCta}</span>{" "}
                 <span className="font-mono">{quote.total}</span>
               </button>
+              </div>
             </div>
           </div>
         </m.div>

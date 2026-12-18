@@ -60,7 +60,9 @@ export interface TenantConfig {
     deliveryFeeCents: number | null;
     currency: string;
   };
-  /** Box total = size × pricePerMealCents − discountCents. */
+  /** Largest cart a customer can check out alone; above this Chef quotes it. */
+  maxPlatesPerOrder: number;
+  /** Box total = size × pricePerMealCents − discountCents. The per-plate rate also applies to counts between and above the sizes. */
   boxTiers: { size: 5 | 10; pricePerMealCents: number; discountCents?: number }[];
   customCombo: { size: number };
   addOns: { id: string; priceCents: number; unit: string; seasonal: boolean }[];

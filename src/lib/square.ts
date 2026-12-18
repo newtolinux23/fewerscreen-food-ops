@@ -36,7 +36,7 @@ export async function createPaymentLink(
   if (!order.box || order.subtotalCents == null) throw new Error("not_a_box_order");
   const env = squareEnvironment();
   const currency = TENANT.ordering.currency;
-  const tierLabel = `${order.box.tierSize}-Meal Box · ${TENANT.name}`;
+  const tierLabel = `${order.box.tierSize} ${order.box.tierSize === 1 ? "Plate" : "Plates"} · ${TENANT.name}`;
 
   const lineItems: Record<string, unknown>[] = [
     {

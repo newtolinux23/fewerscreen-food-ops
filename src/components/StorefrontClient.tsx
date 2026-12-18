@@ -26,12 +26,13 @@ import { TestimonialsSection } from "@/components/TestimonialsSection";
 import { FullMenuSection } from "@/components/FullMenuSection";
 import { WeeklyMenuSection } from "@/components/WeeklyMenuSection";
 import {
-  BOX_TIERS,
   BRAND_CONTACT,
   COPY,
   WEEKLY_MENU,
   builderQuote,
-  distributePlates,
+  cartCount,
+  fillCart,
+  platesLabel,
   whatsappHref,
   windowLabel,
   type BoxTierSize,
@@ -44,17 +45,18 @@ interface StorefrontClientProps {
 }
 
 const WINDOWS = TENANT.ordering.deliveryWindows;
-const MAX_TIER = Math.max(...BOX_TIERS.map((t) => t.size)) as BoxTierSize;
+const MAX_PLATES = TENANT.maxPlatesPerOrder;
+const CART_KEY = `fs_cart_${TENANT.id}`;
+const WEEKLY_IDS = new Set(WEEKLY_MENU.map((p) => p.id));
 
 export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps) {
   const prefersReduced = useReducedMotion();
   const [locale, setLocale] = useState<Locale>("en");
-  const [tierSize, setTierSize] = useState<BoxTierSize>(5);
-  // Pre-seed 2 Boricua signature favorites so the 3D Hero Box feels alive immediately
-  const [boxItems, setBoxItems] = useState<Record<string, number>>({
-    "pechuga-rellena": 1,
-    "pernil-al-horno": 1,
-  });
+  // Price break the shopper is aiming for (5 or 10). Never limits how many plates they can order.
+  const [goal, setGoal] = useState<BoxTierSize>(5);
+  const [boxItems, setBoxItems] = useState<Record<string, number>>({});
+  const [emptiedCart, setEmptiedCart] = useState<Record<string, number> | null>(null);
+  const cartLoaded = useRef(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [pendingChatPrompt, setPendingChatPrompt] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -74,16 +76,52 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
     return () => io.disconnect();
   }, []);
 
+  // Keep the cart through a refresh or a trip to Square and back; a paid order clears it.
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get("paid") === "1") {
+        localStorage.removeItem(CART_KEY);
+      } else {
+        const saved = JSON.parse(localStorage.getItem(CART_KEY) ?? "{}") as Record<string, unknown>;
+        const valid = Object.entries(saved).filter(
+          (e): e is [string, number] => WEEKLY_IDS.has(e[0]) && Number.isInteger(e[1]) && (e[1] as number) > 0
+        );
+        const cart = Object.fromEntries(valid);
+        if (valid.length && cartCount(cart) <= MAX_PLATES) setBoxItems(cart);
+      }
+    } catch {
+      // Storage blocked or corrupt: start with an empty cart.
+    }
+  }, []);
+
+  useEffect(() => {
+    // The first run still holds the empty initial cart; saving it would wipe the stored one.
+    if (!cartLoaded.current) {
+      cartLoaded.current = true;
+      return;
+    }
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(boxItems));
+    } catch {
+      // Storage blocked: the cart still works for this visit.
+    }
+  }, [boxItems]);
+
+  useEffect(() => {
+    if (!emptiedCart) return;
+    const id = window.setTimeout(() => setEmptiedCart(null), 8000);
+    return () => window.clearTimeout(id);
+  }, [emptiedCart]);
+
   const t = COPY[locale];
 
   function handleAddPlate(plateId: string) {
-    const total = Object.values(boxItems).reduce((a, b) => a + b, 0) + 1;
-    // Past the largest fixed box it becomes a custom combo, arranged with the kitchen.
-    if (total > MAX_TIER) {
+    // Above the maximum it becomes a custom order, arranged with the kitchen.
+    if (cartCount(boxItems) >= MAX_PLATES) {
       handleCustomCombo();
       return;
     }
-    if (total > tierSize) setTierSize(MAX_TIER);
+    setEmptiedCart(null);
     setBoxItems((prev) => ({ ...prev, [plateId]: (prev[plateId] || 0) + 1 }));
   }
 
@@ -100,25 +138,22 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
   }
 
   function handleAutoFill() {
-    setBoxItems(distributePlates(tierSize, WEEKLY_MENU.map((p) => p.id)));
-  }
-
-  function handleApplyPresetBox(size: BoxTierSize, plateIds: string[]) {
-    setTierSize(size);
-    setBoxItems(distributePlates(size, plateIds));
+    setBoxItems(fillCart(boxItems, tierSize));
   }
 
   function handleCustomCombo() {
     handleOpenChatWithPrompt(t.boxPreview.customPrompt);
   }
 
-  function handleSetBox(size: BoxTierSize, counts: Record<string, number>) {
-    setTierSize(size);
-    setBoxItems(counts);
+  function handleClearBox() {
+    if (cartCount(boxItems) > 0) setEmptiedCart(boxItems);
+    setBoxItems({});
+    setGoal(5);
   }
 
-  function handleClearBox() {
-    setBoxItems({});
+  function handleUndoEmpty() {
+    if (emptiedCart) setBoxItems(emptiedCart);
+    setEmptiedCart(null);
   }
 
   function handleOpenChatWithPrompt(prompt: string) {
@@ -126,29 +161,16 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
     setChatOpen(true);
   }
 
-  const totalCount = Object.values(boxItems).reduce((a, b) => a + b, 0);
-  const activeTier = BOX_TIERS.find((tier) => tier.size === tierSize) ?? BOX_TIERS[0];
-  const quote = builderQuote(boxItems, tierSize, locale);
+  const totalCount = cartCount(boxItems);
+  const tierSize: BoxTierSize = totalCount >= 10 ? 10 : goal;
+  const quote = builderQuote(boxItems, locale);
 
-  /** 5 or 10 plates: weekly box checkout. 1–4 plates: a special order carrying the picked plates and total. */
+  /** Any number of plates: the chat collects address and contact for exactly this cart. */
   function handleConfirmBox() {
     setCheckoutOpen(false);
-    const es = locale === "es";
-    if (quote.count > 0 && quote.boxSize === null) {
-      const plates = WEEKLY_MENU.filter((p) => boxItems[p.id])
-        .map((p) => `${boxItems[p.id]}x ${p[locale].name}`)
-        .join(", ");
-      const summary = `${quote.count} ${quote.count === 1 ? (es ? "plato" : "plate") : es ? "platos" : "plates"}: ${plates} · ${quote.total} ${es ? "+ impuestos" : "+ tax"} · ${windowLabel(selectedWindow, locale)}`;
-      handleOpenChatWithPrompt(`${es ? "Orden especial" : "Special order"}: ${summary}`);
-      return;
-    }
-    // Exactly 5 plates is a 5-meal box even if the 10 tab is selected.
-    const tier = (quote.count === 5 && BOX_TIERS.find((b) => b.size === 5)) || activeTier;
-    setTierSize(tier.size);
+    const summary = `${platesLabel(totalCount, locale)}, ${quote.total} · ${windowLabel(selectedWindow, locale)}`;
     handleOpenChatWithPrompt(
-      es
-        ? `Quiero confirmar mi caja semanal ${tier.es.label} · ${selectedWindow}`
-        : `Confirm my weekly box ${tier.en.label} · ${selectedWindow}`
+      locale === "es" ? `Confirmar mi pedido semanal: ${summary}` : `Confirm my weekly order: ${summary}`
     );
   }
 
@@ -361,7 +383,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
               <HeroMealBox3D
                 locale={locale}
                 tierSize={tierSize}
-                onTierChange={setTierSize}
+                onTierChange={setGoal}
                 boxItems={boxItems}
                 onAutoFill={handleAutoFill}
                 onClear={handleClearBox}
@@ -370,8 +392,8 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 onFlexibleChat={() =>
                   handleOpenChatWithPrompt(
                     locale === "es"
-                      ? "Orden especial: platos sueltos / cantidad a medida"
-                      : "Special order: single plates / custom count"
+                      ? "Orden especial / plan a la medida"
+                      : "Special order / custom plan"
                   )
                 }
               />
@@ -383,7 +405,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
         <WeeklyMenuSection
           locale={locale}
           tierSize={tierSize}
-          onTierChange={setTierSize}
+          onTierChange={setGoal}
           onCustomCombo={handleCustomCombo}
           boxItems={boxItems}
           onAddPlate={handleAddPlate}
@@ -392,7 +414,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
         />
 
         {/* FULL MENU & INDIVIDUAL PRICES (official price list) */}
-        <FullMenuSection locale={locale} onOpenChatWithPrompt={handleOpenChatWithPrompt} />
+        <FullMenuSection locale={locale} boxItems={boxItems} onAddPlate={handleAddPlate} onOpenChatWithPrompt={handleOpenChatWithPrompt} />
 
         {/* HOW THE WEEK WORKS TIMELINE */}
         <HowTheWeekWorks locale={locale} />
@@ -466,9 +488,11 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
       {/* Floating Meal Box Progress Bar */}
       <FloatingMealBoxDock
         locale={locale}
-        tierSize={tierSize}
         boxItems={boxItems}
         hidden={heroVisible}
+        onEmpty={handleClearBox}
+        canUndo={emptiedCart !== null}
+        onUndo={handleUndoEmpty}
         onCheckoutClick={() => setCheckoutOpen(true)}
         onAddPlate={handleAddPlate}
         onRemovePlate={handleRemovePlate}
@@ -482,11 +506,8 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
         onLocaleChange={setLocale}
         pendingPrompt={pendingChatPrompt}
         onConsumePendingPrompt={() => setPendingChatPrompt(null)}
-        onAddPlate={handleAddPlate}
-        onApplyPresetBox={handleApplyPresetBox}
-        onSetBox={handleSetBox}
+        onSetBox={setBoxItems}
         boxItems={boxItems}
-        tierSize={tierSize}
       />
 
       {/* Monday Delivery Reservation Preview Modal */}
@@ -510,7 +531,7 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 16 }}
               transition={{ type: "spring", stiffness: 360, damping: 28 }}
-              className="relative z-10 w-full max-w-md rounded-3xl border border-paper/15 bg-paper p-6 text-ink shadow-2xl"
+              className="relative z-10 max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-paper/15 bg-paper p-6 text-ink shadow-2xl"
             >
               <button
                 type="button"
@@ -526,13 +547,54 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
               </div>{" "}
 
               <h3 className="mt-4 font-serif text-2xl font-semibold">
-                {locale === "es" ? "Reserva Tu Caja" : "Reserve Your Box"}
+                {locale === "es" ? "Tu Pedido" : "Your Order"}
               </h3>{" "}
               <p className="mt-1.5 text-sm text-ink/75">
                 {locale === "es"
-                  ? `${quote.boxSize === null ? `${totalCount} ${totalCount === 1 ? "plato seleccionado" : "platos seleccionados"}` : `${activeTier.es.label} (${totalCount}/${tierSize} platos seleccionados)`} · Sin contratos ni suscripciones.`
-                  : `${quote.boxSize === null ? `${totalCount} ${totalCount === 1 ? "plate" : "plates"} selected` : `${activeTier.en.label} (${totalCount}/${tierSize} plates selected)`} · No contracts, no subscriptions.`}
+                  ? `${platesLabel(totalCount, locale)} · Sin contratos ni suscripciones.`
+                  : `${platesLabel(totalCount, locale)} · No contracts, no subscriptions.`}
               </p>{" "}
+
+              {/* Cart: change or empty it right here */}
+              {totalCount === 0 ? (
+                <p className="mt-4 rounded-2xl border border-ink/10 bg-surface p-4 text-sm text-ink/75">{quote.note}</p>
+              ) : (
+                <div className="mt-4 rounded-2xl border border-ink/10 bg-surface p-3">
+                  <ul className="space-y-1.5">
+                    {WEEKLY_MENU.filter((p) => boxItems[p.id]).map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0 font-medium">{p[locale].name}</span>{" "}
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePlate(p.id)}
+                            aria-label={locale === "es" ? `Quitar uno: ${p.es.name}` : `Remove one: ${p.en.name}`}
+                            className="h-8 w-8 rounded-lg border border-ink/15 bg-paper font-bold hover:border-ground"
+                          >
+                            −
+                          </button>
+                          <span className="w-6 text-center font-mono font-bold">{boxItems[p.id]}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleAddPlate(p.id)}
+                            aria-label={locale === "es" ? `Agregar uno: ${p.es.name}` : `Add one: ${p.en.name}`}
+                            className="h-8 w-8 rounded-lg bg-brand font-bold text-ink hover:bg-brand-dark"
+                          >
+                            +
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    type="button"
+                    onClick={handleClearBox}
+                    className="mt-2.5 text-xs font-semibold text-ink/70 underline underline-offset-2 hover:text-ink"
+                  >
+                    {t.boxPreview.clear}
+                  </button>
+                </div>
+              )}
 
               {/* Delivery window / Tuesday East DFW / Pickup selector */}
               <div className="mt-4">
@@ -625,7 +687,8 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                 <button
                   type="button"
                   onClick={handleConfirmBox}
-                  className="w-full rounded-2xl bg-brand py-3 text-sm font-bold text-ink shadow-md transition hover:bg-brand-dark"
+                  disabled={totalCount === 0}
+                  className="disabled:opacity-50 w-full rounded-2xl bg-brand py-3 text-sm font-bold text-ink shadow-md transition hover:bg-brand-dark"
                 >
                   {locale === "es"
                     ? "Continuar: dirección y detalles"
@@ -637,8 +700,8 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                   className="w-full rounded-2xl border border-ink/15 bg-surface py-2.5 text-xs font-semibold text-ink transition hover:border-ink/40"
                 >
                   {locale === "es"
-                    ? "Seguir personalizando mi caja"
-                    : "Keep Customizing Box"}
+                    ? "Seguir escogiendo platos"
+                    : "Keep Picking Plates"}
                 </button>
               </div>
             </m.div>

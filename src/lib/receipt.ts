@@ -1,6 +1,7 @@
 import type { Attribution } from "@/lib/attribution";
 import { plateName, type OrderPayload } from "@/lib/orders";
-import { TENANT, cateringPackageFor, cateringPriceLabel, formatCents, tierPriceCents, zoneForAddress, zoneRate } from "@/lib/tenant";
+import { quotePlates } from "@/lib/pricing";
+import { TENANT, cateringPackageFor, cateringPriceLabel, formatCents, zoneForAddress, zoneRate } from "@/lib/tenant";
 
 /**
  * Kitchen ticket: the order as the kitchen reads it on a phone (SMS / WhatsApp).
@@ -134,7 +135,7 @@ export function kitchenReceipt(o: ReceiptOrder, format: ReceiptFormat = "whatsap
   // What
   if (o.box) {
     const total = o.box.items.reduce((a, i) => a + i.qty, 0);
-    section(`BOX · ${o.box.tierSize} MEALS`, [
+    section(`ORDER · ${o.box.tierSize} PLATE${o.box.tierSize === 1 ? "" : "S"}`, [
       ...o.box.items.map((i) => `${String(i.qty).padStart(2, " ")} × ${plateName(i.plateId)}`),
       THIN,
       `${total} plate${total === 1 ? "" : "s"} total`,
@@ -178,10 +179,10 @@ export function kitchenReceipt(o: ReceiptOrder, format: ReceiptFormat = "whatsap
 
   // Money (weekly boxes only; everything else is quoted by Chef)
   if (o.box) {
-    const unit = tierPriceCents(o.box.tierSize);
+    const price = quotePlates(Object.fromEntries(o.box.items.map((i) => [i.plateId, i.qty])));
     const zone = isPickup ? null : zoneForAddress(o.delivery.address);
     section("TOTAL", [
-      unit ? `Meals  ${o.box.tierSize} × ${formatCents(unit)} = ${formatCents(unit * o.box.tierSize)}` : "Meals  price TBD",
+      price ? `Meals  ${price.count} plate${price.count === 1 ? "" : "s"} = ${formatCents(price.subtotalCents)}` : "Meals  price TBD",
       `Delivery  ${isPickup ? "none (pickup)" : zone ? `est. ${zoneRate(zone)}` : "by ZIP"}`,
       "+ sales tax",
     ]);

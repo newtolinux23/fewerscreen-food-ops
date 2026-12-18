@@ -21,10 +21,10 @@ npm run deploy       # OpenNext build + wrangler deploy
 ## Layout
 - `tenants/<id>.json` — tenant config: contact, pricing (cents), cutoff, Monday windows, domains, attribution keys, media flags. **Single source of truth.** Read via `src/lib/tenant.ts`.
 - `src/data/storefront.ts` — menu + bilingual copy (EN/ES). Prices/contact come from tenant config.
-- `src/lib/pricing.ts` — `quotePlates()`: official price for 1–10 plates (singles, 3-plate combo, combo + 1, 5 box, 10 box − $10). Used by the builder; box totals shared with `validateOrder()` via `tierTotal()`.
+- `src/lib/pricing.ts` — `quotePlates()`: official price for any count up to `maxPlatesPerOrder` (singles, 3-plate combo, combo + 1, 5–9 at the 5-meal rate, 10+ at the 10-meal rate). Shared by the cart and `validateOrder()`. `tierSize` in an order = number of plates.
 - Dish photos: one path per dish, `public/images/menu/<dish-id>.jpg`. `next.config.ts` lists the files at build time; a missing file shows "Photo coming soon".
 - `src/components/BilingualAIChatDrawer.tsx` — scripted (not LLM) bilingual ordering chat. Slot-filling intake per order path:
-  - `weekly_prep`: box → Volcan Mofongo protein (if in box) → mods/allergies → Monday window → address → name+phone → review → `/api/checkout`
+  - `weekly_prep`: cart (any number of plates) → Volcan Mofongo protein (if in box) → mods/allergies → Monday window → address → name+phone → review → `/api/checkout`
   - `special_order`: details → (mofongo) → mods → when → address → contact → `/api/orders`
   - `catering`: event type → headcount → date → dietary → address → contact → `/api/orders`
   - Any failure offers SMS/WhatsApp to the kitchen with a prefilled summary.
