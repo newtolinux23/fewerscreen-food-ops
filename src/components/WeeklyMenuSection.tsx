@@ -94,7 +94,7 @@ export function WeeklyMenuSection({
                 >
                   {tier[locale].label}{" "}
                   <span className={`ml-1.5 font-mono text-[11px] ${active ? "text-accent" : "text-ground"}`}>
-                    ${tier.pricePerMeal.toFixed(2)}{" "}
+                    ${tier.pricePerMeal.toFixed(2)} · {bp.save(tier.savingsPct)}{" "}
                   </span>
                 </button>
               );

@@ -30,6 +30,7 @@ import {
   BRAND_CONTACT,
   COPY,
   WEEKLY_MENU,
+  boxDeal,
   builderQuote,
   cartCount,
   fillCart,
@@ -39,7 +40,7 @@ import {
   type BoxTierSize,
   type Locale,
 } from "@/data/storefront";
-import { EMPTY_PLAN, estimateDelivery, feeRange, type DeliveryPlan } from "@/lib/delivery";
+import { EMPTY_PLAN, estimateDelivery, type DeliveryPlan } from "@/lib/delivery";
 import { quotePlates } from "@/lib/pricing";
 import { TENANT, formatCents } from "@/lib/tenant";
 
@@ -166,23 +167,16 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
   }
 
   const totalCount = cartCount(boxItems);
-  const tierSize: BoxTierSize = totalCount >= 10 ? 10 : goal;
+  const tierSize: BoxTierSize = totalCount > 5 ? 10 : goal;
   const quote = builderQuote(boxItems, locale);
+  const deal = boxDeal(boxItems, locale);
 
   // Subtotal plus the customer's offer or the estimate, so nobody is surprised by the fee.
   const isPickup = selectedWindow === TENANT.ordering.pickupWindow;
   const deliveryEst = estimateDelivery(deliveryPlan.place);
   const mealCents = quotePlates(boxItems)?.subtotalCents ?? 0;
-  const fee =
-    deliveryPlan.offerCents !== null
-      ? { minCents: deliveryPlan.offerCents, maxCents: deliveryPlan.offerCents }
-      : deliveryEst?.status === "ok"
-        ? deliveryEst
-        : null;
-  const withDelivery =
-    !isPickup && fee && mealCents > 0
-      ? feeRange({ minCents: mealCents + fee.minCents, maxCents: mealCents + fee.maxCents })
-      : null;
+  const feeCents = deliveryPlan.offerCents ?? (deliveryEst?.status === "ok" ? deliveryEst.feeCents : null);
+  const withDelivery = !isPickup && feeCents !== null && mealCents > 0 ? formatCents(mealCents + feeCents) : null;
 
   /** Any number of plates: the chat collects address and contact for exactly this cart. */
   function handleConfirmBox() {
@@ -634,6 +628,20 @@ export function StorefrontClient({ hasHeroVideo = false }: StorefrontClientProps
                       </li>
                     ))}
                   </ul>
+                  {deal && (
+                    <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-brand/20 px-3 py-2.5">
+                      <p aria-live="polite" className="text-xs font-semibold text-ground">{deal.text}</p>{" "}
+                      {deal.fillTo !== null && (
+                        <button
+                          type="button"
+                          onClick={() => setBoxItems(fillCart(boxItems, deal.fillTo as number))}
+                          className="shrink-0 rounded-lg bg-ground px-3 py-2 text-xs font-bold text-paper hover:bg-ground-soft"
+                        >
+                          {t.boxPreview.upgrade(deal.fillTo)}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={handleClearBox}

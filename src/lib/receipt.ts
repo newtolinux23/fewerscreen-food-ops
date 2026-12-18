@@ -1,5 +1,5 @@
 import type { Attribution } from "@/lib/attribution";
-import { estimateDelivery, feeRange } from "@/lib/delivery";
+import { estimateDelivery } from "@/lib/delivery";
 import { plateName, type OrderPayload } from "@/lib/orders";
 import { quotePlates } from "@/lib/pricing";
 import { TENANT, cateringPackageFor, cateringPriceLabel, formatCents } from "@/lib/tenant";
@@ -100,7 +100,7 @@ function feeReplyLink(o: ReceiptOrder): string | null {
   const digits = o.customer.phone.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   if (digits.length !== 10) return null;
   const est = estimateDelivery(o.delivery.address);
-  const cents = o.delivery.feeOfferCents ?? (est?.status === "ok" ? est.maxCents : null);
+  const cents = o.delivery.feeOfferCents ?? (est?.status === "ok" ? est.feeCents : null);
   const fee = cents === null ? "$___" : formatCents(cents);
   const text =
     o.locale === "es"
@@ -192,9 +192,9 @@ export function kitchenReceipt(o: ReceiptOrder, format: ReceiptFormat = "whatsap
     section("DROP-OFF", lines);
 
     const offer = o.delivery.feeOfferCents;
-    const fee = [est?.status === "ok" ? `est. ${feeRange(est)}` : "No estimate · Chef quotes it"];
+    const fee = [est?.status === "ok" ? `Suggested ${formatCents(est.feeCents)}` : "No estimate · Chef quotes it"];
     if (offer != null) fee.push(`➡️ ${b(`Customer offers ${formatCents(offer)}`)}`);
-    else if (o.delivery.feeAccepted) fee.push("Customer OK with estimate");
+    else if (o.delivery.feeAccepted) fee.push("Customer OK with suggested fee");
     const reply = feeReplyLink(o);
     if (reply) fee.push("Confirm or change it with the customer:", reply);
     section("DELIVERY FEE · NOT FINAL", fee);
@@ -205,6 +205,7 @@ export function kitchenReceipt(o: ReceiptOrder, format: ReceiptFormat = "whatsap
     const price = quotePlates(Object.fromEntries(o.box.items.map((i) => [i.plateId, i.qty])));
     section("TOTAL", [
       price ? `Meals  ${price.count} plate${price.count === 1 ? "" : "s"} = ${formatCents(price.subtotalCents)}` : "Meals  price TBD",
+      ...(price?.extraPlates ? [`  (incl. ${price.extraPlates} extra × ${formatCents(price.extraEachCents)})`] : []),
       `Delivery  ${isPickup ? "none (pickup)" : "to confirm, see above"}`,
       "+ sales tax",
     ]);

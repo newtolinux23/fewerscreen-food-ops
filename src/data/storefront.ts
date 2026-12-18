@@ -1,4 +1,4 @@
-import { quotePlates } from "@/lib/pricing";
+import { boxSavings, nextBox, quotePlates } from "@/lib/pricing";
 import { TENANT, cateringPriceLabel, formatCents, tierPriceCents } from "@/lib/tenant";
 
 export type Locale = "en" | "es";
@@ -42,8 +42,9 @@ export interface MenuPlate {
 export interface BoxTier {
   size: BoxTierSize;
   pricePerMeal: number;
-  /** Savings vs. buying the same meals in 5-meal boxes, in dollars. */
-  savingsDollars: number;
+  /** 10: vs. a 5 box + 5 extra plates. 5: vs. the lowest single-plate price, so it is a minimum. */
+  savingsCents: number;
+  savingsPct: number;
   popular?: boolean;
   en: { label: string; tagline: string; perk: string };
   es: { label: string; tagline: string; perk: string };
@@ -74,51 +75,106 @@ export function windowLabel(w: string, locale: Locale): string {
   return locale === "es" ? (TENANT.ordering.deliveryWindowsEs[w] ?? w) : w;
 }
 
-const base5 = pricePerMeal(5);
+const SAVE5 = boxSavings({ lowest: 5 })!;
+const SAVE10 = boxSavings({ lowest: 10 })!;
+const EXTRA = formatCents(TENANT.extraPlateSurchargeCents);
+const EXTRA5 = formatCents(quotePlates({ lowest: 6 })!.extraEachCents);
+const EXTRA10 = formatCents(quotePlates({ lowest: 11 })!.extraEachCents);
 
 export const BOX_TIERS: BoxTier[] = [
   {
     size: 5,
-    pricePerMeal: base5,
-    savingsDollars: 0,
+    pricePerMeal: pricePerMeal(5),
+    savingsCents: SAVE5.cents,
+    savingsPct: SAVE5.pct,
     en: {
       label: "5-Meal Box",
       tagline: "Weekday Essentials",
-      perk: "Fresh Monday delivery · No contracts",
+      perk: `Save at least ${formatCents(SAVE5.cents)} (${SAVE5.pct}%) vs. 5 single plates`,
     },
     es: {
       label: "Caja de 5",
       tagline: "Esenciales de la Semana",
-      perk: "Entrega fresca el lunes · Sin contratos",
+      perk: `Ahorra al menos ${formatCents(SAVE5.cents)} (${SAVE5.pct}%) vs. 5 platos sueltos`,
     },
   },
   {
     size: 10,
     pricePerMeal: pricePerMeal(10),
-    savingsDollars: Math.round((base5 - pricePerMeal(10)) * 10 * 100) / 100,
+    savingsCents: SAVE10.cents,
+    savingsPct: SAVE10.pct,
     popular: true,
     en: {
       label: "10-Meal Box",
       tagline: "Most Popular · Couples & Pros",
-      perk: "Save $10 vs. two 5-meal boxes",
+      perk: `Save ${formatCents(SAVE10.cents)} (${SAVE10.pct}%) vs. a 5 box + 5 extra plates`,
     },
     es: {
       label: "Caja de 10",
       tagline: "Más Popular · Parejas y Pro",
-      perk: "Ahorra $10 vs. dos cajas de 5",
+      perk: `Ahorra ${formatCents(SAVE10.cents)} (${SAVE10.pct}%) vs. una caja de 5 + 5 platos extra`,
     },
   },
 ];
+
+/** The box offer for this cart: what is saved, or what it takes to get there. Null when the cart is empty. */
+export function boxDeal(items: Record<string, number>, locale: Locale): { text: string; fillTo: number | null } | null {
+  const es = locale === "es";
+  const next = nextBox(items);
+  if (next) {
+    const q = quotePlates(items)!;
+    // Far from the next ten: explain the extra price instead of pushing a much bigger order.
+    if (q.count > 10 && next.add > 5) {
+      const extra = formatCents(q.extraEachCents);
+      const inBox = formatCents(pricePerMeal(10) * 100);
+      return {
+        fillTo: null,
+        text: es
+          ? `Platos extra a ${extra} c/u. Con ${next.size} platos, todos bajan a ${inBox}.`
+          : `Extra plates are ${extra} each. At ${next.size} plates, every plate is ${inBox}.`,
+      };
+    }
+    const more = `${next.add <= 3 ? (es ? "solo " : "just ") : ""}${formatCents(next.cents)}`;
+    return {
+      fillTo: next.size,
+      text: es
+        ? `Agrega ${next.add} más por ${more} y llévate la oferta de ${next.size}.`
+        : `Add ${next.add} more for ${more} and get the ${next.size}-meal offer.`,
+    };
+  }
+  const saved = boxSavings(items);
+  if (!saved || saved.cents <= 0) return null;
+  const count = cartCount(items);
+  const vs =
+    count === 5
+      ? es ? "platos sueltos" : "single plates"
+      : count === 10
+        ? es ? "una caja de 5 + 5 extras" : "a 5 box + 5 extras"
+        : es ? "cajas de 5 con extras" : "5 boxes with extras";
+  return {
+    fillTo: null,
+    text: es
+      ? `Ahorras ${formatCents(saved.cents)} (${saved.pct}%) vs. ${vs}.`
+      : `You save ${formatCents(saved.cents)} (${saved.pct}%) vs. ${vs}.`,
+  };
+}
 
 /** What the cart shows for the plates picked so far. Rules live in quotePlates(). */
 export function builderQuote(items: Record<string, number>, locale: Locale) {
   const es = locale === "es";
   const q = quotePlates(items);
-  if (!q) return { count: 0, total: formatCents(0), note: es ? "Tu carrito está vacío" : "Your cart is empty" };
+  if (!q) return { count: 0, total: formatCents(0), perPlate: null, note: es ? "Tu carrito está vacío" : "Your cart is empty" };
   let note: string;
   if (q.kind === "box") {
-    note = `${q.count} × ${formatCents(q.baseCents / q.count)}`;
-    if (q.discountCents) note += ` − ${formatCents(q.discountCents)} ${es ? "de descuento" : "discount"}`;
+    if (q.extraPlates) {
+      const size = q.count - q.extraPlates;
+      note = es
+        ? `Caja de ${size} + ${q.extraPlates} extra × ${formatCents(q.extraEachCents)}`
+        : `${size} box + ${q.extraPlates} extra × ${formatCents(q.extraEachCents)}`;
+    } else {
+      note = `${q.count} × ${formatCents(q.baseCents / q.count)}`;
+    }
+    if (q.discountCents && !q.extraPlates) note += ` − ${formatCents(q.discountCents)} ${es ? "de descuento" : "discount"}`;
     note += es ? " · + impuestos y delivery" : " · + tax & delivery";
   } else {
     const label = {
@@ -128,7 +184,9 @@ export function builderQuote(items: Record<string, number>, locale: Locale) {
     }[q.kind];
     note = `${label} · ${es ? "+ impuestos" : "+ tax"}`;
   }
-  return { count: q.count, total: formatCents(q.subtotalCents), note };
+  // Average per plate once the cart is at box prices.
+  const perPlate = q.kind === "box" ? formatCents(q.subtotalCents / q.count) : null;
+  return { count: q.count, total: formatCents(q.subtotalCents), perPlate, note };
 }
 
 /** Top the cart up to `size` plates, keeping every pick and favoring dishes with the fewest. */
@@ -472,6 +530,8 @@ export const COPY = {
       title: "Your Interactive Meal Box",
       subtitle: "Pick any number of plates. Best prices at 5 and 10. No contracts, delivered fresh Monday.",
       autoFill: (goal: number) => `Fill to ${goal}`,
+      save: (pct: number) => `Save ${pct}%`,
+      upgrade: (n: number) => `Make it ${n}`,
       customTier: "Custom",
       customTierSub: "Combo",
       customPrompt: "Special order: Custom / 15-meal combo (10 lunches + 5 breakfasts)",
@@ -487,8 +547,6 @@ export const COPY = {
       perMeal: "/plate",
       total: "Est. Box Total",
       slotsFilled: "plates selected",
-      complete: "Ready to order whenever you are",
-      remaining: (n: number, goal: number) => `Order now, or add ${n} more for the ${goal}-meal price`,
       checkoutCta: "Checkout",
       deliveryNote: "Mon 3-hr windows · Tue East DFW · Free pickup",
     },
@@ -497,7 +555,7 @@ export const COPY = {
       title: "Cooked Fresh. Rotated Weekly.",
       subtitle:
         "Hit + to add any dish, as many as you want. No artificial flavors, no preservatives — same as we'd cook at home.",
-      includedNote: "Order any number of plates: 3 for $45.00, $14.00 each from 5, $13.00 each from 10.",
+      includedNote: `Best value: 10 for $130.00 or 5 for $70.00. Extra plates are ${EXTRA} more each (${EXTRA5} after 5, ${EXTRA10} after 10).`,
       singlePrice: "single",
       noPhoto: "Photo coming soon",
       inWeeklyBox: "Included in boxes",
@@ -536,7 +594,7 @@ export const COPY = {
       ruleFourExtra: "+ 1 plate",
       customPlansCta: "Custom Plans — Get a Quote on WhatsApp",
       ruleBoxes: "5 or more plates",
-      ruleBoxesBody: "5 for $70.00, 10 for $130.00 ($140.00 minus an automatic $10.00). Any count works: $14.00/plate from 5, $13.00/plate from 10. Plus tax and delivery by area.",
+      ruleBoxesBody: `5 for $70.00, 10 for $130.00 ($140.00 minus an automatic $10.00). The 10 box saves ${formatCents(SAVE10.cents)} (${SAVE10.pct}%) vs. a 5 box + 5 extras. Extra plates: ${EXTRA5} each after 5, ${EXTRA10} after 10. Plus tax and delivery.`,
       from: "From",
       perPlate: "/plate",
       thisWeek: "This week",
@@ -546,16 +604,14 @@ export const COPY = {
       addAria: "Add to cart:",
     },
     delivery: {
-      title: "Estimate your delivery",
-      subtitle: "Enter your ZIP or city for an estimate. If it doesn't work for you, propose another fee and settle it with Chef.",
+      title: "Your delivery fee",
+      subtitle: "Enter your ZIP or city to see a suggested fee. You can propose another one and settle it with Chef.",
       inputLabel: "ZIP code or city",
       placeholder: "75023 or Plano",
       unknown: "We don't recognize that place. Try the 5-digit ZIP.",
       far: (label: string) => `${label} is outside our usual route. Ask Chef and you'll get a price.`,
-      resultLabel: (label: string) => `Estimated delivery to ${label}`,
-      zoneRate: (area: string) => `Chef's usual rate for ${area}.`,
-      formula: (miles: number, base: string, included: number, perMile: string) =>
-        `About ${miles} miles. ${base} covers the first ${included} miles, then ${perMile} per mile.`,
+      resultLabel: (label: string) => `Suggested delivery fee to ${label}`,
+      distance: (miles: number) => `About ${miles} miles from our kitchen.`,
       tuesday: "This area goes on the Tuesday route.",
       accept: "Works for me",
       propose: "Propose another fee",
@@ -563,7 +619,7 @@ export const COPY = {
       less: "One dollar less",
       more: "One dollar more",
       offerSent: (amount: string) => `Your ${amount} offer goes with your order. Chef accepts it or suggests another fee.`,
-      confirmNote: "This is an estimate. Chef confirms the final fee with you before delivery.",
+      confirmNote: "Chef confirms the final fee with you before delivery.",
       whatsapp: "Talk it over with Chef on WhatsApp",
       pickup: "Pickup is always free.",
       pickPlates: "Pick my plates",
@@ -590,7 +646,7 @@ export const COPY = {
         {
           day: "MONDAY · TUESDAY EAST DFW",
           title: "Fresh Delivery Across Arlington & DFW",
-          desc: "Monday route runs 6:00 AM–1:00 PM — pick a 3-hour window (e.g. 8:00–11:00 AM or 11:00 AM–2:00 PM). Tuesday route for East DFW (Heath, Forney & nearby), or free pickup. Estimate your delivery fee below.",
+          desc: "Monday route runs 6:00 AM–1:00 PM — pick a 3-hour window (e.g. 8:00–11:00 AM or 11:00 AM–2:00 PM). Tuesday route for East DFW (Heath, Forney & nearby), or free pickup. See your suggested delivery fee below.",
         },
         {
           day: "MON – FRI",
@@ -752,6 +808,8 @@ export const COPY = {
       title: "Tu Caja Semanal Interactiva",
       subtitle: "Elige la cantidad que quieras. Mejores precios con 5 y 10. Sin contratos, entrega fresca el lunes.",
       autoFill: (goal: number) => `Llenar hasta ${goal}`,
+      save: (pct: number) => `Ahorra ${pct}%`,
+      upgrade: (n: number) => `Completar ${n}`,
       customTier: "A Medida",
       customTierSub: "Combo",
       customPrompt: "Orden especial: Combo de 15 a medida (10 almuerzos + 5 desayunos)",
@@ -767,8 +825,6 @@ export const COPY = {
       perMeal: "/plato",
       total: "Total Estimado",
       slotsFilled: "platos elegidos",
-      complete: "Listo para ordenar cuando quieras",
-      remaining: (n: number, goal: number) => `Ordena ya, o agrega ${n} más para el precio de ${goal}`,
       checkoutCta: "Ordenar",
       deliveryNote: "Lun ventanas de 3h · Mar Este DFW · Pickup gratis",
     },
@@ -777,7 +833,7 @@ export const COPY = {
       title: "Cocinado Fresco. Menú Nuevo Cada Semana.",
       subtitle:
         "Dale + para agregar cualquier plato, los que quieras. Sin sabores artificiales ni conservantes — como lo haríamos en casa.",
-      includedNote: "Ordena la cantidad que quieras: 3 por $45.00, $14.00 c/u desde 5, $13.00 c/u desde 10.",
+      includedNote: `Lo que más rinde: 10 por $130.00 o 5 por $70.00. Los platos extra son ${EXTRA} más c/u (${EXTRA5} después de 5, ${EXTRA10} después de 10).`,
       singlePrice: "suelto",
       noPhoto: "Foto próximamente",
       inWeeklyBox: "Incluido en cajas",
@@ -816,7 +872,7 @@ export const COPY = {
       ruleFourExtra: "+ 1 plato",
       customPlansCta: "Planes Personalizados — Cotiza por WhatsApp",
       ruleBoxes: "5 platos o más",
-      ruleBoxesBody: "5 por $70.00, 10 por $130.00 ($140.00 menos $10.00 automático). Cualquier cantidad: $14.00/plato desde 5, $13.00/plato desde 10. Más impuestos y delivery según el área.",
+      ruleBoxesBody: `5 por $70.00, 10 por $130.00 ($140.00 menos $10.00 automático). La caja de 10 ahorra ${formatCents(SAVE10.cents)} (${SAVE10.pct}%) vs. una caja de 5 + 5 extras. Platos extra: ${EXTRA5} c/u después de 5, ${EXTRA10} después de 10. Más impuestos y delivery.`,
       from: "Desde",
       perPlate: "/plato",
       thisWeek: "Esta semana",
@@ -826,16 +882,14 @@ export const COPY = {
       addAria: "Agregar al carrito:",
     },
     delivery: {
-      title: "Calcula tu delivery",
-      subtitle: "Pon tu ZIP o ciudad y mira un estimado. Si no te cuadra, propón otro precio y lo hablas con el Chef.",
+      title: "Tu delivery",
+      subtitle: "Pon tu ZIP o ciudad y mira el precio sugerido. Puedes proponer otro y hablarlo con el Chef.",
       inputLabel: "ZIP o ciudad",
       placeholder: "75023 o Plano",
       unknown: "No reconocemos ese lugar. Prueba con el ZIP de 5 números.",
       far: (label: string) => `${label} queda fuera de nuestra ruta normal. Pregúntale al Chef y te da un precio.`,
-      resultLabel: (label: string) => `Delivery estimado a ${label}`,
-      zoneRate: (area: string) => `Precio usual del Chef para ${area}.`,
-      formula: (miles: number, base: string, included: number, perMile: string) =>
-        `Unas ${miles} millas. ${base} cubre las primeras ${included} millas, luego ${perMile} por milla.`,
+      resultLabel: (label: string) => `Delivery sugerido a ${label}`,
+      distance: (miles: number) => `A unas ${miles} millas de nuestra cocina.`,
       tuesday: "Esta área va en la ruta del martes.",
       accept: "Me parece bien",
       propose: "Proponer otro precio",
@@ -843,7 +897,7 @@ export const COPY = {
       less: "Bajar un dólar",
       more: "Subir un dólar",
       offerSent: (amount: string) => `Tu oferta de ${amount} va con tu pedido. El Chef la acepta o te propone otro precio.`,
-      confirmNote: "Es un estimado. El Chef confirma el precio final contigo antes de entregar.",
+      confirmNote: "El Chef confirma el precio final contigo antes de entregar.",
       whatsapp: "Hablarlo con el Chef por WhatsApp",
       pickup: "El pickup siempre es gratis.",
       pickPlates: "Escoger mis platos",
@@ -870,7 +924,7 @@ export const COPY = {
         {
           day: "LUNES · MARTES ESTE DFW",
           title: "Entrega Fresca en Arlington y DFW",
-          desc: "La ruta del lunes va de 6:00 AM a 1:00 PM — escoge una ventana de 3 horas (ej. 8:00–11:00 AM o 11:00 AM–2:00 PM). Ruta del martes para el Este de DFW (Heath, Forney y cerca), o pickup gratis. Calcula tu delivery aquí abajo.",
+          desc: "La ruta del lunes va de 6:00 AM a 1:00 PM — escoge una ventana de 3 horas (ej. 8:00–11:00 AM o 11:00 AM–2:00 PM). Ruta del martes para el Este de DFW (Heath, Forney y cerca), o pickup gratis. Mira tu delivery sugerido aquí abajo.",
         },
         {
           day: "LUN – VIE",

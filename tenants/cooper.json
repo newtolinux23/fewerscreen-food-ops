@@ -60,58 +60,20 @@
     "pickupWindow": "Pickup",
     "eastDfwWindow": "Tuesday · East DFW route",
     "deliveryEstimate": {
-      "$comment": "Delivery-app style: baseCents covers includedMiles, then perMileCents per extra road mile. Tuned to Chef's quoted zone rates, which always win. Origin = center of Arlington; set it to the kitchen. rangePct = +/- shown; beyond maxMiles Chef quotes it.",
-      "originLat": 32.7007,
-      "originLng": -97.1247,
+      "$comment": "Suggested fee, delivery-app style (DoorDash Drive's published rate): baseCents covers includedMiles, then perMileCents per extra road mile. Origin = center of the kitchen ZIP (76001). Beyond maxMiles Chef quotes it.",
+      "originLat": 32.631,
+      "originLng": -97.156,
       "roadFactor": 1.25,
-      "baseCents": 1500,
-      "includedMiles": 10,
-      "perMileCents": 125,
-      "rangePct": 10,
+      "baseCents": 975,
+      "includedMiles": 5,
+      "perMileCents": 75,
       "maxMiles": 60
     },
     "deliveryZones": [
       {
-        "id": "nearby",
-        "label": "Arlington / Irving (nearby)",
-        "labelEs": "Arlington / Irving (cerca)",
-        "minCents": 1500,
-        "maxCents": 1848,
-        "match": [
-          "arlington",
-          "irving"
-        ],
-        "zips": ["76001", "76002", "76006", "76010", "76011", "76012", "76013", "76014", "76015", "76016", "76017", "76018", "76019", "75038", "75039", "75060", "75061", "75062", "75063"]
-      },
-      {
-        "id": "mid-cities",
-        "label": "Watauga / Grapevine",
-        "labelEs": "Watauga / Grapevine",
-        "minCents": 3500,
-        "maxCents": 3500,
-        "match": [
-          "watauga",
-          "grapevine"
-        ],
-        "zips": ["76051", "76148"]
-      },
-      {
-        "id": "frisco",
-        "label": "Frisco",
-        "labelEs": "Frisco",
-        "minCents": 5500,
-        "maxCents": 5500,
-        "match": [
-          "frisco"
-        ],
-        "zips": ["75033", "75034", "75035", "75036"]
-      },
-      {
         "id": "east-dfw",
         "label": "Heath / Forney (Tuesday route)",
         "labelEs": "Heath / Forney (ruta del martes)",
-        "minCents": 6532,
-        "maxCents": 6532,
         "match": [
           "heath",
           "forney"
@@ -122,6 +84,7 @@
     ]
   },
   "maxPlatesPerOrder": 30,
+  "extraPlateSurchargeCents": 75,
   "boxTiers": [
     {
       "size": 5,

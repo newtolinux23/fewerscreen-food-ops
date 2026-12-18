@@ -21,8 +21,8 @@ npm run deploy       # OpenNext build + wrangler deploy
 ## Layout
 - `tenants/<id>.json` — tenant config: contact, pricing (cents), cutoff, Monday windows, domains, attribution keys, media flags. **Single source of truth.** Read via `src/lib/tenant.ts`.
 - `src/data/storefront.ts` — menu + bilingual copy (EN/ES). Prices/contact come from tenant config.
-- `src/lib/pricing.ts` — `quotePlates()`: official price for any count up to `maxPlatesPerOrder` (singles, 3-plate combo, combo + 1, 5–9 at the 5-meal rate, 10+ at the 10-meal rate). Shared by the cart and `validateOrder()`. `tierSize` in an order = number of plates.
-- `src/lib/delivery.ts` — `estimateDelivery(text)`: fee estimate from a ZIP/city/address (offline, `src/data/dfw-places.json`). Chef's quoted `deliveryZones` win; elsewhere `ordering.deliveryEstimate` (base covers the first miles, then per mile). Always an estimate: the customer can propose another fee (`delivery.feeOfferCents`), Chef settles it, and it is never charged automatically.
+- `src/lib/pricing.ts` — `quotePlates()`: official price for any count up to `maxPlatesPerOrder` (singles, 3-plate combo, combo + 1, 5 box or 10 boxes + extra plates at the box rate + `extraPlateSurchargeCents`). Shared by the cart and `validateOrder()`. `tierSize` in an order = number of plates.
+- `src/lib/delivery.ts` — `estimateDelivery(text)`: fee estimate from a ZIP/city/address (offline, `src/data/dfw-places.json`). `ordering.deliveryEstimate`: base covers the first miles, then per mile, from the kitchen ZIP; `deliveryZones` only marks the Tuesday route. Always a suggestion: the customer can propose another fee (`delivery.feeOfferCents`), Chef settles it, and it is never charged automatically.
 - `src/components/DeliveryEstimator.tsx` — the calculator, shown under "How the week works" and in checkout; state (`DeliveryPlan`) is shared with the chat.
 - Dish photos: one path per dish, `public/images/menu/<dish-id>.jpg`. `next.config.ts` lists the files at build time; a missing file shows "Photo coming soon".
 - `src/components/BilingualAIChatDrawer.tsx` — scripted (not LLM) bilingual ordering chat. Slot-filling intake per order path:

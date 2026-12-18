@@ -19,6 +19,7 @@ import {
   FULL_MENU,
   INDIVIDUAL_PRICING,
   WHATSAPP_URL,
+  boxDeal,
   builderQuote,
   cartCount,
   fillCart,
@@ -26,19 +27,18 @@ import {
   platesLabel,
   whatsappHref,
   windowLabel,
-  type BoxTierSize,
   type ChatIntent,
   type Locale,
 } from "@/data/storefront";
 import { captureAttribution, getAttribution, type Attribution } from "@/lib/attribution";
-import { estimateDelivery, feeMessage, feeRange, parseFeeOffer, type DeliveryEstimate, type DeliveryPlan } from "@/lib/delivery";
+import { estimateDelivery, feeMessage, parseFeeOffer, type DeliveryEstimate, type DeliveryPlan } from "@/lib/delivery";
 import { plateName, type OrderPayload } from "@/lib/orders";
+import { quotePlates } from "@/lib/pricing";
 import { kitchenReceipt } from "@/lib/receipt";
 import {
   TENANT,
   cateringPriceLabel,
   formatCents,
-  zoneRate,
   type MofongoProtein,
   type OrderType,
 } from "@/lib/tenant";
@@ -61,7 +61,7 @@ type ActionType =
 interface ChatAction {
   label: string;
   type: ActionType;
-  tierSize?: BoxTierSize;
+  tierSize?: number;
   prompt?: string;
   path?: OrderType;
   href?: string;
@@ -152,11 +152,7 @@ const ROUTE_HOURS = TENANT.ordering.routeHours;
 const NO_MODS = "none";
 const CONFIRM_RE = /^(confirm my weekly order|confirmar mi pedido semanal):/i;
 
-function zoneLines(locale: Locale): string {
-  return TENANT.ordering.deliveryZones
-    .map((z) => `• ${locale === "es" ? z.labelEs : z.label}: ${zoneRate(z)}`)
-    .join("\n");
-}
+const FROM_FEE = formatCents(TENANT.ordering.deliveryEstimate.baseCents);
 
 const DELIVERY_WORDS = /(deliver|env[ií]o|entreg|tarifa|\bfee\b|\bzip\b|domicilio|llevan)/;
 
@@ -166,8 +162,8 @@ function estimateLine(e: DeliveryEstimate, locale: Locale): string {
   const miles = L(locale, `about ${e.miles} miles`, `unas ${e.miles} millas`);
   return L(
     locale,
-    `Delivery to ${e.label} (${miles}) is approximately ${feeRange(e)}.`,
-    `El delivery a ${e.label} (${miles}) sale aproximadamente en ${feeRange(e)}.`
+    `Delivery to ${e.label} (${miles}) is approximately ${formatCents(e.feeCents)}.`,
+    `El delivery a ${e.label} (${miles}) sale aproximadamente en ${formatCents(e.feeCents)}.`
   );
 }
 
@@ -177,9 +173,11 @@ function withPlan(d: Draft, plan: DeliveryPlan): Draft {
   if (plan.answer === "offer" && plan.offerCents === null) return d;
   const a = estimateDelivery(d.address);
   const b = estimateDelivery(plan.place);
-  if (a?.status !== "ok" || b?.status !== "ok" || a.minCents !== b.minCents || a.maxCents !== b.maxCents) return d;
+  if (a?.status !== "ok" || b?.status !== "ok" || a.feeCents !== b.feeCents) return d;
   return { ...d, feeAnswered: true, feeOfferCents: plan.offerCents };
 }
+
+const extraEach = (n: number) => formatCents(quotePlates({ any: n })?.extraEachCents ?? 0);
 
 function cateringLine(locale: Locale): string {
   const pk = TENANT.catering.packages
@@ -420,6 +418,7 @@ function questionFor(
   switch (step) {
     case "box": {
       const quote = builderQuote(liveBox, locale);
+      const deal = boxDeal(liveBox, locale);
       const pick: ChatAction = { label: L(locale, "I'll pick them", "Los escojo yo"), type: "pick-myself" };
       if (quote.count === 0) {
         return {
@@ -437,11 +436,12 @@ function questionFor(
       return {
         text: L(
           locale,
-          `Here's your order, ${platesLabel(quote.count, locale)} for ${quote.total}:\n${boxLines(liveBox, locale)}\n\nLook good?`,
-          `Así va tu pedido, ${platesLabel(quote.count, locale)} por ${quote.total}:\n${boxLines(liveBox, locale)}\n\n¿Todo bien así?`
+          `Here's your order, ${platesLabel(quote.count, locale)} for ${quote.total}:\n${boxLines(liveBox, locale)}${deal ? `\n\n${deal.text}` : ""}\n\nLook good?`,
+          `Así va tu pedido, ${platesLabel(quote.count, locale)} por ${quote.total}:\n${boxLines(liveBox, locale)}${deal ? `\n\n${deal.text}` : ""}\n\n¿Todo bien así?`
         ),
         actions: [
           { label: L(locale, "Looks good", "Así está perfecto"), type: "answer", prompt: L(locale, "Looks good", "Sí, perfecto") },
+          ...(deal?.fillTo ? [{ label: COPY[locale].boxPreview.upgrade(deal.fillTo), type: "fill-box" as const, tierSize: deal.fillTo }] : []),
           { label: L(locale, "Let me change plates", "Quiero cambiar platos"), type: "pick-myself" },
           { label: COPY[locale].boxPreview.clear, type: "empty-cart" },
         ],
@@ -528,8 +528,8 @@ function questionFor(
       return {
         text: `${estimateLine(e, locale)}${e.zone?.day === TENANT.ordering.deliveryDays.eastDfw ? ` ${COPY[locale].delivery.tuesday}` : ""}\n\n${L(
           locale,
-          "It's an estimate, and Chef confirms the final fee with you. Does that work, or would you like to propose another amount?",
-          "Es un estimado, y el Chef confirma el precio final contigo. ¿Te parece bien, o quieres proponer otra cantidad?"
+          "That's the suggested fee, and Chef confirms it with you. Does that work, or would you like to propose another amount?",
+          "Es el precio sugerido, y el Chef lo confirma contigo. ¿Te parece bien, o quieres proponer otra cantidad?"
         )}`,
         actions: [{ label: COPY[locale].delivery.accept, type: "answer", prompt: COPY[locale].delivery.accept }, propose],
       };
@@ -595,13 +595,13 @@ function questionFor(
         lines.push(`${L(locale, "Address", "Dirección")}: ${d.address}`);
         const est = d.address ? estimateDelivery(d.address) : null;
         const zone = est?.status === "ok" ? est.zone : null;
-        const about = est?.status === "ok" ? feeRange(est) : null;
+        const about = est?.status === "ok" ? formatCents(est.feeCents) : null;
         lines.push(
           d.feeOfferCents !== null
             ? L(
                 locale,
-                `Delivery fee: you offer ${formatCents(d.feeOfferCents)}${about ? ` (estimate ${about})` : ""}. Chef confirms it with you.`,
-                `Delivery: ofreces ${formatCents(d.feeOfferCents)}${about ? ` (estimado ${about})` : ""}. El Chef lo confirma contigo.`
+                `Delivery fee: you offer ${formatCents(d.feeOfferCents)}${about ? ` (suggested ${about})` : ""}. Chef confirms it with you.`,
+                `Delivery: ofreces ${formatCents(d.feeOfferCents)}${about ? ` (sugerido ${about})` : ""}. El Chef lo confirma contigo.`
               )
             : about
               ? L(locale, `Delivery fee: approximately ${about}. Chef confirms it with you.`, `Delivery: aproximadamente ${about}. El Chef lo confirma contigo.`)
@@ -756,8 +756,8 @@ function infoReply(
     const boxes = BOX_TIERS.map((t) =>
       L(
         locale,
-        `${t.size} meals $${(t.size * t.pricePerMeal).toFixed(2)} ($${t.pricePerMeal.toFixed(2)}/plate)`,
-        `${t.size} platos $${(t.size * t.pricePerMeal).toFixed(2)} ($${t.pricePerMeal.toFixed(2)}/plato)`
+        `${t.size} meals $${(t.size * t.pricePerMeal).toFixed(2)} ($${t.pricePerMeal.toFixed(2)}/plate). ${t.en.perk}`,
+        `${t.size} platos $${(t.size * t.pricePerMeal).toFixed(2)} ($${t.pricePerMeal.toFixed(2)}/plato). ${t.es.perk}`
       )
     ).join("\n• ");
     const dish = findDish(q);
@@ -775,8 +775,8 @@ function infoReply(
         dishLine +
         L(
           locale,
-          `How pricing works (+ tax):\n• ${boxes}\n• In between: $14.00/plate from 5, $13.00/plate from 10\n• 1–2 plates: individual price (from $${P.minPlate.toFixed(2)})\n• 3-plate combo: $${P.combo3.toFixed(2)}\n• 4 plates: 3-plate combo + 1 plate at its own price\n• Custom plans: get a quote on WhatsApp\n\nFor delivery, tell me your ZIP or city and I'll estimate it. Pickup is free. Every dish and price is under "Full Menu & Prices" on the page.`,
-          `Así son los precios (+ impuestos):\n• ${boxes}\n• Otras cantidades: $14.00/plato desde 5, $13.00/plato desde 10\n• 1–2 platos: precio individual (desde $${P.minPlate.toFixed(2)})\n• Combo de 3 platos: $${P.combo3.toFixed(2)}\n• 4 platos: combo de 3 + 1 plato a su precio individual\n• Planes personalizados: cotiza por WhatsApp\n\nPara el delivery, dime tu ZIP o ciudad y te lo estimo. El pickup es gratis. Todos los platos y precios están en "Menú y Precios" en la página.`
+          `How pricing works (+ tax):\n• ${boxes}\n• Extra plates: ${extraEach(6)} each after 5, ${extraEach(11)} after 10\n• 1–2 plates: individual price (from $${P.minPlate.toFixed(2)})\n• 3-plate combo: $${P.combo3.toFixed(2)}\n• 4 plates: 3-plate combo + 1 plate at its own price\n• Custom plans: get a quote on WhatsApp\n\nFor delivery, tell me your ZIP or city and I'll estimate it. Pickup is free. Every dish and price is under "Full Menu & Prices" on the page.`,
+          `Así son los precios (+ impuestos):\n• ${boxes}\n• Platos extra: ${extraEach(6)} c/u después de 5, ${extraEach(11)} después de 10\n• 1–2 platos: precio individual (desde $${P.minPlate.toFixed(2)})\n• Combo de 3 platos: $${P.combo3.toFixed(2)}\n• 4 platos: combo de 3 + 1 plato a su precio individual\n• Planes personalizados: cotiza por WhatsApp\n\nPara el delivery, dime tu ZIP o ciudad y te lo estimo. El pickup es gratis. Todos los platos y precios están en "Menú y Precios" en la página.`
         ),
       actions: [
         startAction(locale, "weekly_prep"),
@@ -812,8 +812,8 @@ function infoReply(
     return {
       text: L(
         locale,
-        `How the week works:\n• Order by Friday 8 PM\n• We cook Saturday & Sunday\n• Monday route ${ROUTE_HOURS}, in 3-hour windows (e.g. 8–11 AM or 11 AM–2 PM)\n• Tuesday route for East DFW (Heath, Forney & nearby)\n• Free pickup available\n\nTell me your ZIP or city and I'll estimate your delivery. You can propose another fee and Chef confirms it. Usual rates:\n${zoneLines("en")}\n\nSpecial orders or mid-week deliveries? Coordinate them with Chef here or on WhatsApp. No subscription — order the weeks you want.`,
-        `Así funciona la semana:\n• Ordena antes del viernes 8 PM\n• Cocinamos sábado y domingo\n• Ruta del lunes ${ROUTE_HOURS}, en ventanas de 3 horas (ej. 8–11 AM o 11 AM–2 PM)\n• Ruta del martes para el Este de DFW (Heath, Forney y cerca)\n• Pickup gratis disponible\n\nDime tu ZIP o ciudad y te estimo el delivery. Puedes proponer otro precio y el Chef lo confirma. Precios usuales:\n${zoneLines("es")}\n\n¿Órdenes especiales o entregas entre semana? Coordínalas con el Chef aquí o por WhatsApp. Sin suscripción — ordenas las semanas que quieras.`
+        `How the week works:\n• Order by Friday 8 PM\n• We cook Saturday & Sunday\n• Monday route ${ROUTE_HOURS}, in 3-hour windows (e.g. 8–11 AM or 11 AM–2 PM)\n• Tuesday route for East DFW (Heath, Forney & nearby)\n• Free pickup available\n\nDelivery starts around ${FROM_FEE}, depending on distance. Tell me your ZIP or city for a suggested fee. You can propose another fee and Chef confirms it.\n\nSpecial orders or mid-week deliveries? Coordinate them with Chef here or on WhatsApp. No subscription — order the weeks you want.`,
+        `Así funciona la semana:\n• Ordena antes del viernes 8 PM\n• Cocinamos sábado y domingo\n• Ruta del lunes ${ROUTE_HOURS}, en ventanas de 3 horas (ej. 8–11 AM o 11 AM–2 PM)\n• Ruta del martes para el Este de DFW (Heath, Forney y cerca)\n• Pickup gratis disponible\n\nEl delivery empieza en unos ${FROM_FEE}, según la distancia. Dime tu ZIP o ciudad y te sugiero un precio. Puedes proponer otro y el Chef lo confirma.\n\n¿Órdenes especiales o entregas entre semana? Coordínalas con el Chef aquí o por WhatsApp. Sin suscripción — ordenas las semanas que quieras.`
       ),
       actions: [startAction(locale, "weekly_prep"), startAction(locale, "special_order")],
     };
@@ -834,8 +834,8 @@ function infoReply(
 
 const INTRO: Record<OrderType, [string, string]> = {
   weekly_prep: [
-    "Let's put your weekly order together. Order any number of plates: 3 for $45.00, 5 for $70.00, 10 for $130.00, + tax & delivery.",
-    "Vamos a armar tu pedido semanal. Ordena la cantidad que quieras: 3 por $45.00, 5 por $70.00, 10 por $130.00, + impuestos y delivery.",
+    "Let's put your weekly order together. Order any number of plates: 3 for $45.00, 5 for $70.00, or 10 for $130.00 (best value), + tax & delivery.",
+    "Vamos a armar tu pedido semanal. Ordena la cantidad que quieras: 3 por $45.00, 5 por $70.00 o 10 por $130.00 (lo que más rinde), + impuestos y delivery.",
   ],
   special_order: [
     "Special orders are what we love. A few quick questions and Chef will confirm price and timing by text.",

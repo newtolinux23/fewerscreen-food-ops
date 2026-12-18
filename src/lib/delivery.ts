@@ -2,9 +2,8 @@ import places from "@/data/dfw-places.json";
 import { TENANT, formatCents, type DeliveryZone } from "@/lib/tenant";
 
 /**
- * Delivery fee estimate. Same structure the delivery apps use: a base fee that
- * includes the first miles, plus a rate per extra mile. Areas Chef has already
- * priced (ordering.deliveryZones) keep Chef's rate. Always an estimate: the
+ * Suggested delivery fee. Same structure the delivery apps use: a base fee that
+ * includes the first miles, plus a rate per extra mile. Always a suggestion: the
  * kitchen agrees the final fee with the customer, so it is never charged here.
  * Runs offline from ZIP/city center points; no address leaves the browser.
  */
@@ -13,11 +12,10 @@ export type DeliveryEstimate =
       status: "ok";
       /** "ZIP 75023" or a city name. */
       label: string;
-      minCents: number;
-      maxCents: number;
+      feeCents: number;
       /** Approximate road miles from the kitchen. */
       miles: number;
-      /** Set when the fee is Chef's own quoted rate for the area. */
+      /** Set when the area goes on a special route day. */
       zone: DeliveryZone | null;
     }
   | { status: "far"; label: string };
@@ -80,23 +78,9 @@ export function estimateDelivery(text: string): DeliveryEstimate | null {
   if (!at) return { status: "far", label };
 
   const miles = Math.round(roadMiles(at));
-  if (zone) return { status: "ok", label, minCents: zone.minCents, maxCents: zone.maxCents, miles, zone };
   if (miles > RULE.maxMiles) return { status: "far", label };
-  const fee = RULE.baseCents + Math.max(0, miles - RULE.includedMiles) * RULE.perMileCents;
-  const spread = RULE.rangePct / 100;
-  return {
-    status: "ok",
-    label,
-    minCents: Math.max(RULE.baseCents, Math.round((fee * (1 - spread)) / 100) * 100),
-    maxCents: Math.ceil((fee * (1 + spread)) / 100) * 100,
-    miles,
-    zone: null,
-  };
-}
-
-/** "$24–$30"; whole dollars drop the cents unless it is an exact quoted rate. */
-export function feeRange(e: { minCents: number; maxCents: number }): string {
-  return e.minCents === e.maxCents ? formatCents(e.minCents) : `${formatCents(e.minCents)}–${formatCents(e.maxCents)}`;
+  const feeCents = RULE.baseCents + Math.max(0, miles - RULE.includedMiles) * RULE.perMileCents;
+  return { status: "ok", label, feeCents, miles, zone };
 }
 
 export function parseFeeOffer(text: string): number | null {
@@ -112,7 +96,7 @@ export function feeMessage(plan: DeliveryPlan, locale: "en" | "es"): string {
   const es = locale === "es";
   const where = e?.label ?? plan.place.trim();
   let msg = es ? `¡Hola Chef! Pregunta sobre el delivery a ${where}.` : `Hi Chef! Question about delivery to ${where}.`;
-  if (e?.status === "ok") msg += es ? ` La página estima ${feeRange(e)}.` : ` The site estimates ${feeRange(e)}.`;
+  if (e?.status === "ok") msg += es ? ` La página sugiere ${formatCents(e.feeCents)}.` : ` The site suggests ${formatCents(e.feeCents)}.`;
   if (plan.answer === "offer" && plan.offerCents != null) {
     msg += es ? ` ¿Me lo puedes dejar en ${formatCents(plan.offerCents)}?` : ` Could you do ${formatCents(plan.offerCents)}?`;
   } else {

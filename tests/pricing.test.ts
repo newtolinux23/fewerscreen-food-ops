@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COPY, EXTRAS, FULL_MENU, WEEKLY_MENU } from "@/data/storefront";
 import { validateOrder } from "@/lib/orders";
-import { quotePlates } from "@/lib/pricing";
+import { boxSavings, nextBox, quotePlates } from "@/lib/pricing";
 import { TENANT } from "@/lib/tenant";
 
 const cents = (items: Record<string, number>) => quotePlates(items)?.subtotalCents;
@@ -42,9 +42,29 @@ test("10 plates: $140.00 minus automatic $10.00 = $130.00", () => {
   assert.equal(q?.subtotalCents, 13000);
 });
 
-test("any other count: $14.00 a plate from 5, $13.00 a plate from 10", () => {
-  const expected: Record<number, number> = { 6: 8400, 7: 9800, 8: 11200, 9: 12600, 11: 14300, 12: 15600, 15: 19500, 30: 39000 };
+test("plates beyond a 5 or 10 box cost $0.75 more each; full tens are boxes", () => {
+  const expected: Record<number, number> = {
+    6: 8475, 7: 9950, 8: 11425, 9: 12900, 11: 14375, 12: 15750, 15: 19875, 19: 25375, 20: 26000, 21: 27375, 30: 39000,
+  };
   for (const [n, c] of Object.entries(expected)) assert.equal(cents({ "pechuga-rellena": Number(n) }), c, `${n} plates`);
+  const q = quotePlates({ "pechuga-rellena": 12 });
+  assert.deepEqual([q?.extraPlates, q?.extraEachCents, q?.surchargeCents], [2, 1375, 150]);
+});
+
+test("box savings: 10 vs. a 5 box + 5 extras, 5 vs. those plates on their own", () => {
+  assert.deepEqual(boxSavings({ "pechuga-rellena": 10 }), { cents: 1375, pct: 9 });
+  assert.deepEqual(boxSavings({ "carne-frita": 5 }), { cents: 745, pct: 9 });
+  assert.deepEqual(boxSavings({ "pechuga-rellena": 5 }), { cents: 1495, pct: 17 });
+  assert.equal(boxSavings({ "pechuga-rellena": 7 }), null);
+});
+
+test("next box: what it takes to reach the offer", () => {
+  assert.deepEqual(nextBox({ "pechuga-rellena": 3 }), { size: 5, add: 2, cents: 2500 });
+  assert.deepEqual(nextBox({ "pechuga-rellena": 7 }), { size: 10, add: 3, cents: 3050 });
+  assert.deepEqual(nextBox({ "pechuga-rellena": 9 }), { size: 10, add: 1, cents: 100 });
+  assert.deepEqual(nextBox({ "pechuga-rellena": 12 }), { size: 20, add: 8, cents: 10250 });
+  assert.equal(nextBox({ "pechuga-rellena": 10 }), null);
+  assert.equal(nextBox({}), null);
 });
 
 test("adding a plate never lowers the total", () => {
@@ -68,7 +88,7 @@ const order = (size: number, items: { plateId: string; qty: number }[]) => ({
 
 test("server accepts any count, prices it itself and ignores client prices", () => {
   const p = 1699;
-  const expected: Record<number, number> = { 1: p, 2: 2 * p, 3: 4500, 4: 4500 + p, 5: 7000, 7: 9800, 10: 13000, 12: 15600 };
+  const expected: Record<number, number> = { 1: p, 2: 2 * p, 3: 4500, 4: 4500 + p, 5: 7000, 7: 9950, 10: 13000, 12: 15750 };
   for (const [n, c] of Object.entries(expected)) {
     const r = validateOrder(order(Number(n), [{ plateId: "pechuga-rellena", qty: Number(n) }]));
     assert.equal(r.ok && r.value.subtotalCents, c, `${n} plates`);
@@ -122,36 +142,32 @@ test("EN and ES copy have the same keys", () => {
   assert.deepEqual(keys(COPY.es), keys(COPY.en));
 });
 
-const range = (place: string) => {
+const fee = (place: string) => {
   const e = estimateDelivery(place);
-  return e?.status === "ok" ? [e.minCents, e.maxCents] : e?.status ?? null;
+  return e?.status === "ok" ? e.feeCents : e?.status ?? null;
 };
 
-test("delivery estimate keeps Chef's quoted rates", () => {
-  for (const p of ["Arlington", "76010", "irving", "1 Main St, Irving, TX 75061"]) assert.deepEqual(range(p), [1500, 1848], p);
-  for (const p of ["Watauga", "Grapevine TX 76051"]) assert.deepEqual(range(p), [3500, 3500], p);
-  assert.deepEqual(range("75034"), [5500, 5500]);
-  for (const p of ["Heath", "Forney 75126"]) assert.deepEqual(range(p), [6532, 6532], p);
-});
-
-test("delivery estimate uses base + miles elsewhere and grows with distance", () => {
-  const mid = (p: string) => { const r = range(p) as number[]; return (r[0] + r[1]) / 2; };
-  assert.ok(mid("Grand Prairie") < mid("Fort Worth") && mid("Fort Worth") < mid("Dallas") && mid("Dallas") < mid("Plano"));
-  for (const p of ["Grand Prairie", "Dallas", "75023"]) {
-    const [lo, hi] = range(p) as number[];
-    assert.ok(lo >= 1500 && lo < hi && lo % 100 === 0 && hi % 100 === 0, p);
+test("suggested delivery fee: app-style base + miles from the kitchen ZIP", () => {
+  assert.equal(fee("76001"), 975);
+  const order = ["76001", "Arlington", "Irving", "Dallas", "Plano", "Forney"].map((p) => fee(p) as number);
+  for (let i = 1; i < order.length; i++) assert.ok(order[i] > order[i - 1], `${order}`);
+  const e = estimateDelivery("75023");
+  assert.ok(e?.status === "ok" && e.feeCents === 975 + (e.miles - 5) * 75);
+  for (const p of ["Heath", "Forney 75126"]) {
+    const x = estimateDelivery(p);
+    assert.ok(x?.status === "ok" && x.zone?.day === "tuesday", p);
   }
 });
 
 test("delivery estimate reads the city and ZIP, not the street or house number", () => {
-  assert.deepEqual(range("500 Irving Blvd, Dallas, TX 75207"), range("75207"));
-  assert.deepEqual(range("500 Arlington Ave, Dallas"), range("Dallas"));
-  assert.deepEqual(range("76010 Main St, Frisco"), range("Frisco"));
-  assert.deepEqual(range("12345 Elm St, Plano, TX 75023-1234"), range("75023"));
-  assert.equal(range("10001"), "far");
-  assert.equal(range("7601"), null);
-  assert.equal(range("hello"), null);
-  assert.equal(range("Pickup"), null);
+  assert.equal(fee("500 Irving Blvd, Dallas, TX 75207"), fee("75207"));
+  assert.equal(fee("500 Arlington Ave, Dallas"), fee("Dallas"));
+  assert.equal(fee("76010 Main St, Frisco"), fee("Frisco"));
+  assert.equal(fee("12345 Elm St, Plano, TX 75023-1234"), fee("75023"));
+  assert.equal(fee("10001"), "far");
+  assert.equal(fee("7601"), null);
+  assert.equal(fee("hello"), null);
+  assert.equal(fee("Pickup"), null);
 });
 
 test("fee offers are parsed and bounded", () => {
@@ -169,16 +185,16 @@ test("server keeps the customer's fee offer, computes the estimate itself and ne
     assert.ok(r.ok);
     return r.value;
   };
-  const v = send({ feeOfferCents: 1200, feeAccepted: true, feeEstimate: { minCents: 1, maxCents: 1 } });
+  const v = send({ feeOfferCents: 1200, feeAccepted: true, feeEstimateCents: 1 });
   assert.equal(v.delivery.feeOfferCents, 1200);
   assert.equal(v.delivery.feeAccepted, false);
-  assert.deepEqual(v.delivery.feeEstimate, { minCents: 1500, maxCents: 1848 });
+  assert.equal(v.delivery.feeEstimateCents, fee("76010"));
   assert.equal(v.deliveryFeeCents, null);
   assert.equal(send({ feeAccepted: true }).delivery.feeAccepted, true);
   for (const bad of [-1, 1.5, 99999999, "1200"]) assert.equal(send({ feeOfferCents: bad }).delivery.feeOfferCents, null);
   const pickup = send({ window: TENANT.ordering.pickupWindow, feeOfferCents: 1200 });
   assert.equal(pickup.delivery.feeOfferCents, null);
-  assert.equal(pickup.delivery.feeEstimate, null);
+  assert.equal(pickup.delivery.feeEstimateCents, null);
 });
 
 test("kitchen ticket shows estimate, offer and a reply link to the customer", () => {
@@ -186,10 +202,10 @@ test("kitchen ticket shows estimate, offer and a reply link to the customer", ()
   const ticket = (delivery: object, f: "whatsapp" | "sms" = "whatsapp") =>
     kitchenReceipt({ ...base, type: "weekly_prep", locale: "en", delivery: { ...base.delivery, ...delivery } }, f);
   const t = ticket({ feeOfferCents: 1200 });
-  assert.match(t, /est\. \$15\.00–\$18\.48/);
+  assert.match(t, new RegExp(`Suggested \\$${((fee("76010") as number) / 100).toFixed(2)}`));
   assert.match(t, /Customer offers \$12\.00/);
   assert.match(t, /https:\/\/wa\.me\/18175550100\?text=\S*12\.00/);
-  assert.match(ticket({ feeAccepted: true }), /Customer OK with estimate/);
+  assert.match(ticket({ feeAccepted: true }), /Customer OK with suggested fee/);
   const p = ticket({ window: TENANT.ordering.pickupWindow, address: "Pickup", feeOfferCents: 1200 });
   assert.doesNotMatch(p, /wa\.me|offers/);
 });

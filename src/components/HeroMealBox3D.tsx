@@ -16,6 +16,7 @@ import {
   BOX_TIERS,
   COPY,
   WEEKLY_MENU,
+  boxDeal,
   builderQuote,
   whatsappHref,
   type BoxTierSize,
@@ -90,8 +91,8 @@ export function HeroMealBox3D({
   const progressPct = Math.min(100, Math.round((totalSelected / tierSize) * 100));
   const remaining = Math.max(0, tierSize - totalSelected);
   const quote = builderQuote(boxItems, locale);
-  // Per-plate rate for what is in the cart now; the selected price break until 5 plates.
-  const rateTier = [...BOX_TIERS].reverse().find((tier) => totalSelected >= tier.size) ?? activeTier;
+  const deal = boxDeal(boxItems, locale);
+  const perPlate = quote.perPlate ?? `$${activeTier.pricePerMeal.toFixed(2)}`;
 
   // Visual slots in the 3D tray (show up to 15 compactly: 5-col grid)
   const slotIndices = Array.from({ length: Math.max(tierSize, Math.ceil(totalSelected / 5) * 5) }, (_, i) => i);
@@ -132,7 +133,7 @@ export function HeroMealBox3D({
           </div>{" "}
           <div className="rounded-xl border border-accent/35 bg-accent/12 px-2.5 py-1 text-right">
             <div className="font-mono text-sm font-bold text-accent">
-              ${rateTier.pricePerMeal.toFixed(2)}
+              {perPlate}
             </div>{" "}
             <div className="text-[10px] text-paper/70">{t.perMeal}</div>
           </div>
@@ -173,11 +174,7 @@ export function HeroMealBox3D({
                     active ? "text-ink/80" : "text-accent"
                   }`}
                 >
-                  {tier.savingsDollars > 0
-                    ? locale === "es"
-                      ? `Ahorra $${tier.savingsDollars.toFixed(0)}`
-                      : `Save $${tier.savingsDollars.toFixed(0)}`
-                    : `$${tier.pricePerMeal.toFixed(2)}`}{" "}
+                  {t.save(tier.savingsPct)}
                 </span>
               </button>
             );
@@ -191,6 +188,7 @@ export function HeroMealBox3D({
             <span className="relative z-10 block text-[10px] font-medium text-accent">{t.customTierSub}</span>
           </button>
         </div>{" "}
+        <p className="relative -mt-3 mb-4 text-center text-[11px] font-semibold text-brand">{activeTier[locale].perk}</p>{" "}
 
         {/* 3D Isometric Insulated Meal Box Tray Preview */}
         <div
@@ -205,7 +203,7 @@ export function HeroMealBox3D({
               {totalSelected} {t.slotsFilled}
             </span>{" "}
             <span className="font-mono text-accent">
-              ${rateTier.pricePerMeal.toFixed(2)}
+              {perPlate}
               {t.perMeal}
             </span>
           </div>{" "}
@@ -279,21 +277,8 @@ export function HeroMealBox3D({
               />
             </div>{" "}
             <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
-              <span
-                className={
-                  remaining === 0
-                    ? "inline-flex items-center gap-1 font-semibold text-accent"
-                    : "text-paper/75"
-                }
-              >
-                {remaining === 0 ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    {t.complete}
-                  </>
-                ) : (
-                  totalSelected === 0 ? t.emptyHint : t.remaining(remaining, tierSize)
-                )}
+              <span aria-live="polite" className="font-semibold text-accent">
+                {deal?.text ?? t.emptyHint}
               </span>{" "}
               <span className="hidden items-center gap-1 text-[10px] font-medium text-accent sm:inline-flex">
                 <Truck className="h-3 w-3" />

@@ -7,6 +7,7 @@ import { PlateThumb } from "@/components/PlateThumb";
 import {
   COPY,
   WEEKLY_MENU,
+  boxDeal,
   builderQuote,
   platesLabel,
   type Locale,
@@ -43,6 +44,7 @@ export function FloatingMealBoxDock({
   const selectedEntries = WEEKLY_MENU.filter((p) => (boxItems[p.id] || 0) > 0);
   const totalCount = Object.values(boxItems).reduce((a, b) => a + b, 0);
   const quote = builderQuote(boxItems, locale);
+  const deal = boxDeal(boxItems, locale);
   const t = COPY[locale].boxPreview;
 
   return (
@@ -199,6 +201,7 @@ export function FloatingMealBoxDock({
               </button>
               </div>
             </div>
+            {deal && <p className="mt-1.5 text-[11px] font-semibold leading-snug text-accent">{deal.text}</p>}
           </div>
         </m.div>
       )}

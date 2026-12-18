@@ -1,6 +1,6 @@
 import { EMPTY_ATTRIBUTION, normalizeSrc, type Attribution } from "@/lib/attribution";
 import { WEEKLY_MENU } from "@/data/storefront";
-import { MAX_OFFER_CENTS, estimateDelivery, feeRange } from "@/lib/delivery";
+import { MAX_OFFER_CENTS, estimateDelivery } from "@/lib/delivery";
 import { quotePlates } from "@/lib/pricing";
 import {
   TENANT,
@@ -46,7 +46,7 @@ export interface OrderPayload {
 export interface PricedOrder extends OrderPayload {
   tenantId: string;
   /** Adds the server-side fee estimate for the kitchen (stored in orders.raw). */
-  delivery: OrderPayload["delivery"] & { feeEstimate: { minCents: number; maxCents: number } | null };
+  delivery: OrderPayload["delivery"] & { feeEstimateCents: number | null };
   subtotalCents: number | null;
   deliveryFeeCents: number | null;
 }
@@ -161,7 +161,7 @@ export function validateOrder(body: unknown): Result<PricedOrder> {
         preferredDate: str(d.preferredDate, 60),
         feeOfferCents,
         feeAccepted: !isPickup && feeOfferCents === null && d.feeAccepted === true,
-        feeEstimate: est?.status === "ok" ? { minCents: est.minCents, maxCents: est.maxCents } : null,
+        feeEstimateCents: est?.status === "ok" ? est.feeCents : null,
       },
       box,
       mofongoProtein,
@@ -201,7 +201,7 @@ export function kitchenSummary(o: Omit<OrderPayload, "attribution"> & { attribut
   parts.push(`Addr: ${o.delivery.address}`);
   if (o.delivery.window !== TENANT.ordering.pickupWindow) {
     const est = estimateDelivery(o.delivery.address);
-    if (est?.status === "ok") parts.push(`Delivery est ${feeRange(est)}`);
+    if (est?.status === "ok") parts.push(`Delivery est ${formatCents(est.feeCents)}`);
     if (o.delivery.feeOfferCents != null) parts.push(`offers ${formatCents(o.delivery.feeOfferCents)}`);
   }
   if (o.attribution?.src) parts.push(`src=${o.attribution.src}`);

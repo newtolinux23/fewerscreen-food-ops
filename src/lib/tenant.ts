@@ -8,8 +8,6 @@ export interface DeliveryZone {
   id: string;
   label: string;
   labelEs: string;
-  minCents: number;
-  maxCents: number;
   /** Lowercase city names matched against the customer's address. */
   match: string[];
   zips: string[];
@@ -56,9 +54,9 @@ export interface TenantConfig {
     deliveryWindowsEs: Record<string, string>;
     pickupWindow: string;
     eastDfwWindow: string;
-    /** Quoted rates by area. Shown as estimates; the kitchen confirms the fee by address/ZIP. */
+    /** Areas served on a special route day. */
     deliveryZones: DeliveryZone[];
-    /** Fee formula for areas without a quoted rate. See src/lib/delivery.ts. */
+    /** Suggested fee formula. See src/lib/delivery.ts. */
     deliveryEstimate: {
       originLat: number;
       originLng: number;
@@ -67,7 +65,6 @@ export interface TenantConfig {
       baseCents: number;
       includedMiles: number;
       perMileCents: number;
-      rangePct: number;
       maxMiles: number;
     };
     deliveryFeeCents: number | null;
@@ -75,7 +72,9 @@ export interface TenantConfig {
   };
   /** Largest cart a customer can check out alone; above this Chef quotes it. */
   maxPlatesPerOrder: number;
-  /** Box total = size × pricePerMealCents − discountCents. The per-plate rate also applies to counts between and above the sizes. */
+  /** Added to the box rate for each plate beyond a full box. */
+  extraPlateSurchargeCents: number;
+  /** Box total = size × pricePerMealCents − discountCents. */
   boxTiers: { size: 5 | 10; pricePerMealCents: number; discountCents?: number }[];
   customCombo: { size: number };
   addOns: { id: string; priceCents: number; unit: string; seasonal: boolean }[];
@@ -109,12 +108,6 @@ export const SITE_URL =
 
 export function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
-}
-
-export function zoneRate(z: DeliveryZone): string {
-  return z.minCents === z.maxCents
-    ? formatCents(z.minCents)
-    : `${formatCents(z.minCents)}–${formatCents(z.maxCents)}`;
 }
 
 /** Box price before tax and delivery: base, automatic discount and subtotal. */

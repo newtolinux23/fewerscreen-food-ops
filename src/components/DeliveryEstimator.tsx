@@ -7,7 +7,6 @@ import {
   MAX_OFFER_CENTS,
   estimateDelivery,
   feeMessage,
-  feeRange,
   type DeliveryPlan,
 } from "@/lib/delivery";
 import { TENANT, formatCents } from "@/lib/tenant";
@@ -20,9 +19,7 @@ interface DeliveryEstimatorProps {
   compact?: boolean;
 }
 
-const RULE = TENANT.ordering.deliveryEstimate;
-
-/** ZIP or city in, estimated fee out, with room to propose a different fee to Chef. */
+/** ZIP or city in, suggested fee out, with room to propose a different fee to Chef. */
 export function DeliveryEstimator({ locale, plan, onPlanChange, compact = false }: DeliveryEstimatorProps) {
   const t = COPY[locale].delivery;
   const id = useId();
@@ -66,11 +63,9 @@ export function DeliveryEstimator({ locale, plan, onPlanChange, compact = false 
               <Truck aria-hidden="true" className="h-3.5 w-3.5 text-ground" />
               {t.resultLabel(est.label)}
             </p>{" "}
-            <p className={`font-mono font-bold text-ground ${compact ? "text-xl" : "text-3xl"}`}>{feeRange(est)}</p>{" "}
+            <p className={`font-mono font-bold text-ground ${compact ? "text-xl" : "text-3xl"}`}>{formatCents(est.feeCents)}</p>{" "}
             <p className="mt-1 text-xs text-ink/75">
-              {est.zone
-                ? t.zoneRate(locale === "es" ? est.zone.labelEs : est.zone.label)
-                : t.formula(est.miles, formatCents(RULE.baseCents), RULE.includedMiles, formatCents(RULE.perMileCents))}{" "}
+              {t.distance(est.miles)}{" "}
               {est.zone?.day === TENANT.ordering.deliveryDays.eastDfw && t.tuesday}
             </p>
           </div>
@@ -94,7 +89,7 @@ export function DeliveryEstimator({ locale, plan, onPlanChange, compact = false 
             <button
               type="button"
               aria-pressed={plan.answer === "offer"}
-              onClick={() => plan.answer !== "offer" && setOffer(est.status === "ok" ? Math.floor(est.minCents / 100) * 100 : null)}
+              onClick={() => plan.answer !== "offer" && setOffer(est.status === "ok" ? Math.floor(est.feeCents / 100) * 100 : null)}
               className={choice(plan.answer === "offer")}
             >
               {t.propose}
